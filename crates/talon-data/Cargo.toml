@@ -1,0 +1,15 @@
+[package]
+name = "talon-data"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Versioned Talon data-pack loader, registries, and module metadata"
+
+[dependencies]
+talon-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
