@@ -44,4 +44,6 @@ pub enum ProtocolError {
     InvalidNbt(String),
     #[error("invalid configuration packet: {0}")]
     InvalidConfiguration(String),
+    #[error("invalid chunk data: {0}")]
+    InvalidChunk(String),
 }

@@ -174,6 +174,10 @@ impl PacketWriter {
         self.buffer.extend_from_slice(&value.to_be_bytes());
     }
 
+    pub fn write_i16(&mut self, value: i16) {
+        self.buffer.extend_from_slice(&value.to_be_bytes());
+    }
+
     pub fn write_i32(&mut self, value: i32) {
         self.buffer.extend_from_slice(&value.to_be_bytes());
     }
