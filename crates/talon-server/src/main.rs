@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod chunks;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,6 +19,9 @@ use tracing_subscriber::EnvFilter;
 const EMBEDDED_PACK: &[u8] = include_bytes!("../../talon-data/assets/v765.talon");
 const PLAY_PROTOCOL: u32 = 765;
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:25565";
+/// View distance and radius of the placeholder flat world generated around
+/// spawn at startup.
+const VIEW_DISTANCE: i32 = 8;
 
 #[tokio::main]
 async fn main() {
@@ -74,7 +79,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         "Loaded Talon data pack"
     );
 
-    let game = Game::new(&store, protocol)?;
+    let mut game = Game::new(&store, protocol)?;
+    let generated_chunks = game.generate_flat_world(VIEW_DISTANCE)?;
+    let encoded_chunks = chunks::encode_world_chunks(&game, &store)?;
+    info!(
+        chunks = generated_chunks,
+        "Generated placeholder flat overworld"
+    );
     let enabled_modules = game.module_state().enabled.len();
     let total_modules = store.modules.len();
     info!(
@@ -96,11 +107,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             store.release_version
         )
     };
+    let mut join = JoinData::overworld(protocol.get(), registry_codec);
+    join.view_distance = VIEW_DISTANCE;
+    join.simulation_distance = VIEW_DISTANCE;
     let config = ServerConfig::new(
         version_name,
         format!("Talon Minecraft Engine - protocol {}", protocol.get()),
     )
-    .with_join_data(JoinData::overworld(protocol.get(), registry_codec));
+    .with_join_data(join.with_chunks(Arc::new(encoded_chunks)));
 
     let listener = TcpListener::bind(bind_addr).await?;
     info!(address = %bind_addr, "Talon TCP listener ready");
