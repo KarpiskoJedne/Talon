@@ -1,0 +1,24 @@
+{
+  "name": "@talon/proto-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent Minecraft protocol driver, tap, and oracle harness for Talon",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "bin": {
+    "talon-driver": "bin/talon-driver.js",
+    "talon-tap": "bin/talon-tap.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "node --check src/*.js bin/*.js test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "minecraft-data": "^3.109.0",
+    "minecraft-protocol": "1.68.0"
+  }
+}
