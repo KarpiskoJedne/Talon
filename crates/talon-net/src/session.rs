@@ -3,8 +3,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use talon_core::protocol::{ProtocolVersion, MIN_SUPPORTED_PROTOCOL};
-use talon_game::Game;
+use talon_game::{Game, Player};
 use talon_protocol::codec::PacketReader;
+use crate::players::{PlayHub, PlayPacket};
+use tokio::sync::mpsc;
 use talon_protocol::configuration::{self, ClientSettings};
 use talon_protocol::framing::{FrameCodec, Packet, DEFAULT_MAX_PACKET_SIZE};
 use talon_protocol::handshake::{Handshake, NextState, HANDSHAKE_PACKET_ID};
@@ -329,9 +331,19 @@ where
     }
 
     async fn run_play(&mut self, username: &str, join: &JoinData) -> NetResult<()> {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (entity_id, player_snapshot) = if let Some(game) = &join.game {
+            let mut game = game.lock().unwrap();
+            let entity_id = game.add_player([0; 16], username.to_owned(), talon_game::entity::Vec3::new(join.spawn_x, join.spawn_y, join.spawn_z)).map_err(|e| NetError::Protocol(talon_protocol::ProtocolError::InvalidChunk(e.to_string())))?;
+            let player = game.player(entity_id).unwrap().clone();
+            (entity_id, join.players.register(player, tx))
+        } else {
+            (join.entity_id as u64, vec![])
+        };
+
         let max_players = i32::try_from(self.config.max_players).unwrap_or(i32::MAX);
         let login = PlayLogin {
-            entity_id: join.entity_id,
+            entity_id: entity_id as i32,
             is_hardcore: false,
             world_names: join.world_names.clone(),
             max_players,
@@ -476,15 +488,23 @@ where
             let wait = next_keep_alive
                 .saturating_duration_since(Instant::now())
                 .min(self.config.read_timeout);
-            match timeout(wait, self.read_packet_inner("play")).await {
-                Err(_) => {
-                    if last_received.elapsed() >= self.config.read_timeout {
-                        return Err(NetError::Timeout);
+
+            tokio::select! {
+                maybe_packet = rx.recv() => {
+                    if let Some(packet) = maybe_packet {
+                        self.write_packet("play", packet.id, &packet.payload).await?;
                     }
                 }
-                Ok(Ok(packet)) => {
-                    last_received = Instant::now();
-                    match packet.id {
+                result = timeout(wait, self.read_packet_inner("play")) => {
+                    match result {
+                        Err(_) => {
+                            if last_received.elapsed() >= self.config.read_timeout {
+                                return Err(NetError::Timeout);
+                            }
+                        }
+                        Ok(Ok(packet)) => {
+                            last_received = Instant::now();
+                            // ... (rest of the match packet.id block)
                         play::PLAYER_POSITION_PACKET_ID => {
                             let movement = PlayerMove::decode_payload(&packet.payload, false)?;
                             debug!(
