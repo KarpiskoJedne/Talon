@@ -1,0 +1,52 @@
+# Rust build output
+/target/
+**/target/
+
+# Ruby / Bundler local state
+/.bundle/
+/talon-pipeline/.bundle/
+/talon-pipeline/vendor/bundle/
+/coverage/
+
+# Local Ruby LSP files
+/.ruby-lsp/
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Release artifacts
+/dist/
+
+# Logs
+*.log
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Node
+node_modules/
+.nyc_output/
+
+# Cache
+.cache/
+.data/packs/
+
+# Talon generated
+*.sock
+*.tmp
+*.tmp-*
+
+# Nix
+/result
+/result-*
+/.direnv/
+
+# Git
+/.git/
