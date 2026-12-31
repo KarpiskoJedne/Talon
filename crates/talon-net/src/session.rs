@@ -1,8 +1,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use talon_core::protocol::{ProtocolVersion, MIN_SUPPORTED_PROTOCOL};
+use talon_game::Game;
 use talon_protocol::codec::PacketReader;
 use talon_protocol::configuration::{self, ClientSettings};
 use talon_protocol::framing::{FrameCodec, Packet, DEFAULT_MAX_PACKET_SIZE};

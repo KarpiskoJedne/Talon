@@ -11,6 +11,7 @@
 
 pub mod config;
 pub mod error;
+pub mod players;
 pub mod server;
 pub mod session;
 
