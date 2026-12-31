@@ -8,9 +8,11 @@ Talon is a source-available Minecraft engine workspace targeting low-overhead,
 multi-machine server operation. It is in early development and is organized as
 a Rust workspace with Ruby asset/control tooling and a Node.js protocol test
 harness. The current runtime implements handshake/status/login protocol
-handling, versioned `.talon` data-pack loading, a headless world/game core, and
-a local control protocol. Configuration/play packet handling, full world
-simulation, and multi-machine coordination are not implemented yet.
+handling, the 1.20.4 (765) configuration state and minimal play join with
+network registry codecs, versioned `.talon` data-pack loading, a headless
+world/game core, and a local control protocol. Play packet handling for other
+protocol versions, world chunk streaming, full world simulation, and
+multi-machine coordination are not implemented yet.
 
 ### Layout
 
@@ -20,16 +22,22 @@ simulation, and multi-machine coordination are not implemented yet.
   registry codecs) `.talon` parsers, `TalonAssetStore`, and carried fixture
   packs under `assets/`.
 - `crates/talon-protocol/` — varints, packet framing/compression, primitive
-  codec, handshake/status/login packets, and protocol era/capability helpers.
+  codec, handshake/status/login packets, 1.20.4 configuration/play packet
+  codecs and anonymous NBT registry codec assembly, and protocol
+  era/capability helpers.
 - `crates/talon-net/` — Tokio TCP listener, connection limits, timeouts, and
-  session state for status and offline login.
+  session state for status, offline login, and the 1.20.4
+  login-acknowledged → configuration → play join flow with keep-alives.
 - `crates/talon-world/` — paletted chunk columns and checksummed, atomic
   per-chunk Talon Native world storage.
 - `crates/talon-game/` — headless `Game`, world blocks/entities, module
   integration, and deterministic tick behavior.
 - `crates/talon-control/` — Unix-socket NDJSON control protocol v1 server.
-- `crates/talon-server/` — `talon` binary entrypoint (loads the embedded pack or
-  `TALON_ASSET_PATH`, starts TCP and optional control sockets).
+- `crates/talon-server/` — `talon` binary entrypoint (loads the embedded v765
+  v3 registry pack or `TALON_ASSET_PATH`, assembles join registry codec, starts
+  TCP and optional control sockets). Runtime play currently requires protocol
+  765 and a v3 pack with registries; other packs/protocols fail explicitly at
+  startup.
 - `ruby/talon-pipeline/` — Ruby release sync, pack builder, checker, encoder,
   decoder, registry export fixtures, and offline Minitest suite.
 - `ruby/talon-script/` — Ruby control protocol client, CLI, config parser, and
@@ -79,7 +87,7 @@ cargo run --release --locked -p talon-server
 Useful runtime variables:
 
 - `TALON_BIND_ADDR` (default `0.0.0.0:25565`)
-- `TALON_ASSET_PATH` (defaults to embedded `crates/talon-data/assets/v779.talon`)
+- `TALON_ASSET_PATH` (defaults to embedded `crates/talon-data/assets/v765.talon`; runtime play requires protocol 765 and a v3 pack with registries)
 - `TALON_CONTROL_SOCKET` (optional Unix socket path to enable the control server)
 
 ### Tests and checks

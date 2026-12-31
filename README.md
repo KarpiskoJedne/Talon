@@ -9,10 +9,11 @@ protocol test harness.
 
 > **Project status:** early development. The repository currently provides
 > bounded Minecraft framing, handshake/status/login state handling for protocol
-> 1.9+, versioned `.talon` data packs, a headless world/game core with native
-> chunk storage, and a local Unix-socket control protocol. Configuration/play
-> packet handling, full world simulation, and multi-machine coordination are
-> not implemented yet.
+> 1.9+, a 1.20.4 (protocol 765) configuration and minimal play join with network
+> registry codecs, versioned `.talon` data packs, a headless world/game core with
+> native chunk storage, and a local Unix-socket control protocol. Play packet
+> handling for other protocol versions, world chunk streaming, full gameplay
+> simulation, and multi-machine coordination are not implemented yet.
 
 ## Workspace layout
 
@@ -20,12 +21,12 @@ protocol test harness.
 | --- | --- |
 | `crates/talon-core/` | Shared IDs, protocol-number boundaries, module contracts, and configuration primitives |
 | `crates/talon-data/` | Parser and registry access for v1 (`TALN`), v2 (`TAL2`), and v3 (`TAL3`) `.talon` data packs |
-| `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, and version eras |
-| `crates/talon-net/` | Tokio TCP listener and per-connection session state for status and offline login |
+| `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, 1.20.4 configuration/play packets, and version eras |
+| `crates/talon-net/` | Tokio TCP listener and per-connection session state for status, offline login, and the 1.20.4 configuration/play join |
 | `crates/talon-world/` | Paletted chunk columns and checksummed, atomic Talon Native world storage |
 | `crates/talon-game/` | Headless game runtime, module manager wiring, world blocks, entities, and deterministic ticks |
 | `crates/talon-control/` | Unix-socket NDJSON control protocol v1 server |
-| `crates/talon-server/` | `talon` server binary: loads a data pack, starts TCP and optional control sockets |
+| `crates/talon-server/` | `talon` server binary: loads the embedded 1.20.4 v3 data pack, starts TCP and optional control sockets |
 | `ruby/talon-pipeline/` | Offline-capable Ruby asset sync, `.talon` pack build, and validation pipeline |
 | `ruby/talon-script/` | Ruby control-plane client and CLI for the local control socket |
 | `node/talon-proto-lab/` | Node.js protocol driver, transparent framing tap, and oracle harness used for protocol tests |
@@ -38,8 +39,12 @@ protocol test harness.
 
 - **Status and login sessions** — handshake, server-list ping/pong, compression
   negotiation, and offline-mode login success across protocol boundaries from
-  1.9 (107) onward. Sessions end after login success until the configuration and
-  play layers are implemented.
+  1.9 (107) onward. With join data configured (as in the `talon` binary for
+  1.20.4 / 765), accepted logins continue through the configuration state —
+  feature flags, registry codec, tags, and finish configuration — into a minimal
+  play join with login, spawn position, view/time, teleport, and keep-alives.
+  Other protocols are rejected in login with an explicit message. World chunks,
+  entities, and gameplay packets are not sent yet.
 - **Versioned data packs** — v1, v2, and v3 `.talon` loaders, generated module
   descriptors, network registry codecs in v3, and a Ruby pipeline with `sync`,
   `build`, `check`, and `compile` commands. The checked-in `v765.talon` v3
@@ -69,7 +74,7 @@ protocol test harness.
 ## Quick start
 
 ```bash
-# Build and run the server with the embedded v779 fixture pack
+# Build and run the server with the embedded v765 (1.20.4) v3 fixture pack
 cargo build --release --locked -p talon-server
 cargo run --release --locked -p talon-server
 ```
@@ -80,7 +85,7 @@ at startup. Useful runtime environment variables:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TALON_BIND_ADDR` | `0.0.0.0:25565` | TCP listen address |
-| `TALON_ASSET_PATH` | embedded `crates/talon-data/assets/v779.talon` | Load another `.talon` pack |
+| `TALON_ASSET_PATH` | embedded `crates/talon-data/assets/v765.talon` | Load another `.talon` pack (runtime play currently requires protocol 765 with a v3 registry codec) |
 | `TALON_CONTROL_SOCKET` | unset | Enable the control protocol on this Unix socket path |
 
 Example:
@@ -144,9 +149,11 @@ bundle exec ruby exe/talon-pipeline check
 ```
 
 Without `--registry-data`, `build` uses the explicit minimal fixture registry
-(7 blocks, 2 entities, 3 mechanics). Production packs require a real registry
-input; the binary format is specified in
-[`spec/data-format/talon-v2.md`](spec/data-format/talon-v2.md).
+(7 blocks, 2 entities, 3 mechanics) and produces a v2 pack. Production packs
+require a real registry input; registry codec data produces a v3 pack. The
+binary format is specified in
+[`spec/data-format/talon-v2.md`](spec/data-format/talon-v2.md) and
+[`spec/data-format/talon-v3.md`](spec/data-format/talon-v3.md).
 
 ## Control protocol and sidecar
 

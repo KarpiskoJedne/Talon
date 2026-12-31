@@ -7,13 +7,15 @@ use std::sync::Arc;
 use talon_control::EventSender;
 use talon_data::TalonAssetStore;
 use talon_game::Game;
-use talon_net::{serve as serve_tcp, ServerConfig};
+use talon_net::{serve as serve_tcp, JoinData, ServerConfig};
+use talon_protocol::configuration::encode_registry_data;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::sync::{broadcast, Mutex};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
-const EMBEDDED_PACK: &[u8] = include_bytes!("../../talon-data/assets/v779.talon");
+const EMBEDDED_PACK: &[u8] = include_bytes!("../../talon-data/assets/v765.talon");
+const PLAY_PROTOCOL: u32 = 765;
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:25565";
 
 #[tokio::main]
@@ -42,6 +44,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         )
         .into());
     }
+    if protocol.get() != PLAY_PROTOCOL {
+        return Err(format!(
+            "loaded pack protocol {} is not supported by the play pipeline yet (requires 1.20.4 / protocol {PLAY_PROTOCOL})",
+            protocol.get()
+        )
+        .into());
+    }
+    if store.registries.is_empty() {
+        return Err(format!(
+            "loaded pack format {} has no registry codec; play join requires a v3 .talon pack",
+            store.format_version
+        )
+        .into());
+    }
+    let registry_codec = encode_registry_data(&store.registries)
+        .map_err(|error| format!("failed to assemble registry codec: {error}"))?;
 
     info!(
         format_version = store.format_version,
@@ -51,6 +69,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         entities = store.entities.len(),
         mechanics = store.mechanics.len(),
         modules = store.modules.len(),
+        registries = store.registries.len(),
+        registry_codec_bytes = registry_codec.len(),
         "Loaded Talon data pack"
     );
 
@@ -79,7 +99,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = ServerConfig::new(
         version_name,
         format!("Talon Minecraft Engine - protocol {}", protocol.get()),
-    );
+    )
+    .with_join_data(JoinData::overworld(protocol.get(), registry_codec));
 
     let listener = TcpListener::bind(bind_addr).await?;
     info!(address = %bind_addr, "Talon TCP listener ready");
@@ -115,7 +136,7 @@ fn load_asset_store() -> Result<TalonAssetStore, Box<dyn std::error::Error>> {
             Ok(store)
         }
         None => TalonAssetStore::from_bytes(EMBEDDED_PACK)
-            .map_err(|error| format!("failed to parse embedded v779 pack: {error}").into()),
+            .map_err(|error| format!("failed to parse embedded v765 pack: {error}").into()),
     }
 }
 

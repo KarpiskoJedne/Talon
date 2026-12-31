@@ -388,6 +388,7 @@ dependencies = [
  "md-5",
  "serde_json",
  "talon-core",
+ "talon-data",
  "talon-protocol",
  "thiserror",
  "tokio",

@@ -1,6 +1,67 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use talon_protocol::framing::DEFAULT_MAX_PACKET_SIZE;
+
+/// Play join data for one versioned protocol pipeline. The session layer only
+/// serves clients whose handshake protocol equals [`JoinData::protocol`]; all
+/// other login attempts are disconnected explicitly.
+#[derive(Debug, Clone)]
+pub struct JoinData {
+    /// Protocol version this join data is valid for (1.20.4 is 765).
+    pub protocol: u32,
+    /// Pre-encoded anonymous NBT registry codec for `registry_data`.
+    pub registry_codec: Vec<u8>,
+    /// Player entity ID used in the play `login` packet.
+    pub entity_id: i32,
+    /// World names advertised in the play `login` packet.
+    pub world_names: Vec<String>,
+    /// Dimension type identifier of the player's current world.
+    pub world_type: String,
+    /// Level name of the player's current world.
+    pub world_name: String,
+    /// World seed hash advertised to the client.
+    pub hashed_seed: i64,
+    /// Game mode byte: 0 survival, 1 creative, 2 adventure, 3 spectator.
+    pub game_mode: u8,
+    /// View distance in chunks.
+    pub view_distance: i32,
+    /// Simulation distance in chunks.
+    pub simulation_distance: i32,
+    /// Player spawn coordinates.
+    pub spawn_x: f64,
+    pub spawn_y: f64,
+    pub spawn_z: f64,
+    /// Block position used for `spawn_position`.
+    pub spawn_block: (i32, i16, i32),
+}
+
+impl JoinData {
+    /// Creates default overworld join data for a protocol with its registry
+    /// codec already assembled.
+    pub fn overworld(protocol: u32, registry_codec: Vec<u8>) -> Self {
+        Self {
+            protocol,
+            registry_codec,
+            entity_id: 1,
+            world_names: vec![
+                "minecraft:overworld".to_owned(),
+                "minecraft:the_nether".to_owned(),
+                "minecraft:the_end".to_owned(),
+            ],
+            world_type: "minecraft:overworld".to_owned(),
+            world_name: "minecraft:overworld".to_owned(),
+            hashed_seed: 0,
+            game_mode: 0,
+            view_distance: 8,
+            simulation_distance: 8,
+            spawn_x: 0.5,
+            spawn_y: 65.0,
+            spawn_z: 0.5,
+            spawn_block: (0, 64, 0),
+        }
+    }
+}
 
 /// Runtime network settings. Gameplay and authentication layers may extend
 /// this through the server configuration in `talon-server`.
@@ -23,6 +84,9 @@ pub struct ServerConfig {
     /// Online-mode authentication is reserved for the authentication layer.
     /// Until that layer exists, enabling this option rejects logins cleanly.
     pub online_mode: bool,
+    /// When present, accepted logins continue through configuration into play
+    /// using these registry and spawn settings.
+    pub join: Option<Arc<JoinData>>,
 }
 
 impl Default for ServerConfig {
@@ -36,6 +100,7 @@ impl Default for ServerConfig {
             read_timeout: Duration::from_secs(15),
             max_connections: 1024,
             online_mode: false,
+            join: None,
         }
     }
 }
@@ -56,6 +121,11 @@ impl ServerConfig {
 
     pub fn with_read_timeout(mut self, timeout: Duration) -> Self {
         self.read_timeout = timeout;
+        self
+    }
+
+    pub fn with_join_data(mut self, join: JoinData) -> Self {
+        self.join = Some(Arc::new(join));
         self
     }
 }

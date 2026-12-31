@@ -1,13 +1,20 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use talon_core::protocol::{ProtocolVersion, MIN_SUPPORTED_PROTOCOL};
+use talon_protocol::codec::PacketReader;
+use talon_protocol::configuration::{self, ClientSettings};
 use talon_protocol::framing::{FrameCodec, Packet, DEFAULT_MAX_PACKET_SIZE};
 use talon_protocol::handshake::{Handshake, NextState, HANDSHAKE_PACKET_ID};
 use talon_protocol::login::{
-    encode_login_disconnect, encode_login_success, encode_set_compression, offline_uuid,
-    LoginStart, LOGIN_DISCONNECT_PACKET_ID, LOGIN_START_PACKET_ID, LOGIN_SUCCESS_PACKET_ID,
+    decode_login_acknowledged, encode_login_disconnect, encode_login_success,
+    encode_set_compression, offline_uuid, LoginStart, LOGIN_ACKNOWLEDGED_PACKET_ID,
+    LOGIN_DISCONNECT_PACKET_ID, LOGIN_START_PACKET_ID, LOGIN_SUCCESS_PACKET_ID,
     SET_COMPRESSION_PACKET_ID,
+};
+use talon_protocol::play::{
+    self, PlayChatCommand, PlayChatMessage, PlayLogin, PlayerLook, PlayerMove,
 };
 use talon_protocol::status::{
     decode_ping_payload, encode_ping_payload, encode_status_response, StatusResponse,
@@ -19,14 +26,17 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tracing::{debug, info, warn};
 
-use crate::config::ServerConfig;
+use crate::config::{JoinData, ServerConfig};
 use crate::error::{NetError, NetResult};
+
+const PLAY_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Handles one accepted TCP connection through handshake and either status or
-/// login. The connection is closed cleanly after login success until the
-/// configuration/play layer is available.
+/// login. When [`ServerConfig::join`] is configured, accepted logins continue
+/// through configuration into play; otherwise the session ends after login
+/// success.
 pub async fn handle_connection(
     stream: TcpStream,
     config: Arc<ServerConfig>,
@@ -95,17 +105,22 @@ where
         }
 
         let supported = handshake.protocol.get() >= MIN_SUPPORTED_PROTOCOL;
+        let (version_name, protocol) = if let Some(join) = &self.config.join {
+            (self.config.version_name.clone(), join.protocol as i32)
+        } else if supported {
+            (
+                self.config.version_name.clone(),
+                handshake.protocol.get() as i32,
+            )
+        } else {
+            (
+                format!("{} (Minecraft 1.9+ required)", self.config.version_name),
+                0,
+            )
+        };
         let response = StatusResponse {
-            version_name: if supported {
-                self.config.version_name.clone()
-            } else {
-                format!("{} (Minecraft 1.9+ required)", self.config.version_name)
-            },
-            protocol: if supported {
-                handshake.protocol.get() as i32
-            } else {
-                0
-            },
+            version_name,
+            protocol,
             max_players: self.config.max_players as i32,
             online_players: 0,
             description: self.config.motd.clone(),
@@ -163,6 +178,19 @@ where
             "Login start received"
         );
 
+        let join = self.config.join.clone();
+        if let Some(join) = &join {
+            if protocol.get() != join.protocol {
+                let message = format!(
+                    "Talon serves protocol {}; this client uses protocol {}.",
+                    join.protocol,
+                    protocol.get()
+                );
+                let _ = self.send_login_disconnect(&message).await;
+                return Err(NetError::UnsupportedProtocol(protocol.get()));
+            }
+        }
+
         if self.config.online_mode {
             let _ = self
                 .send_login_disconnect("Online-mode authentication is not available in this build.")
@@ -186,12 +214,393 @@ where
         self.write_packet("login", LOGIN_SUCCESS_PACKET_ID, &payload)
             .await?;
 
+        match join {
+            None => {
+                info!(
+                    connection_id = self.connection_id,
+                    protocol = protocol.get(),
+                    username = %login.name,
+                    "Offline login accepted; configuration/play join is not configured"
+                );
+                Ok(())
+            }
+            Some(join) => {
+                info!(
+                    connection_id = self.connection_id,
+                    protocol = protocol.get(),
+                    username = %login.name,
+                    "Offline login accepted; entering configuration"
+                );
+                self.run_configuration(&join).await?;
+                self.run_play(&login.name, &join).await
+            }
+        }
+    }
+
+    async fn run_configuration(&mut self, join: &JoinData) -> NetResult<()> {
+        let ack = self.read_packet("login").await?;
+        if ack.id != LOGIN_ACKNOWLEDGED_PACKET_ID {
+            return Err(NetError::UnexpectedPacketId {
+                state: "login",
+                actual: ack.id,
+                expected: LOGIN_ACKNOWLEDGED_PACKET_ID,
+            });
+        }
+        decode_login_acknowledged(&ack.payload)?;
+
+        let features = configuration::encode_feature_flags(&[configuration::VANILLA_FEATURE_FLAG]);
+        self.write_packet(
+            "configuration",
+            configuration::FEATURE_FLAGS_PACKET_ID,
+            &features,
+        )
+        .await?;
+        self.write_packet(
+            "configuration",
+            configuration::REGISTRY_DATA_PACKET_ID,
+            &join.registry_codec,
+        )
+        .await?;
+        let tags = configuration::encode_empty_tags();
+        self.write_packet("configuration", configuration::TAGS_PACKET_ID, &tags)
+            .await?;
+        let finish = configuration::encode_finish_configuration();
+        self.write_packet(
+            "configuration",
+            configuration::FINISH_CONFIGURATION_PACKET_ID,
+            &finish,
+        )
+        .await?;
+
+        loop {
+            let packet = self.read_packet("configuration").await?;
+            match packet.id {
+                configuration::CLIENT_SETTINGS_PACKET_ID => {
+                    let settings = ClientSettings::decode_payload(&packet.payload)?;
+                    debug!(
+                        connection_id = self.connection_id,
+                        locale = %settings.locale,
+                        view_distance = settings.view_distance,
+                        "Client configuration settings received"
+                    );
+                }
+                configuration::SERVERBOUND_FINISH_CONFIGURATION_PACKET_ID => {
+                    PacketReader::new(&packet.payload).finish()?;
+                    break;
+                }
+                configuration::SERVERBOUND_KEEP_ALIVE_PACKET_ID => {
+                    let id = configuration::decode_keep_alive(&packet.payload)?;
+                    debug!(
+                        connection_id = self.connection_id,
+                        keep_alive_id = id,
+                        "Configuration keep-alive response"
+                    );
+                }
+                configuration::PONG_PACKET_ID => {
+                    let id = configuration::decode_pong(&packet.payload)?;
+                    debug!(
+                        connection_id = self.connection_id,
+                        ping_id = id,
+                        "Configuration pong received"
+                    );
+                }
+                configuration::PLUGIN_MESSAGE_PACKET_ID
+                | configuration::RESOURCE_PACK_RECEIVE_PACKET_ID => {
+                    debug!(
+                        connection_id = self.connection_id,
+                        packet_id = packet.id,
+                        "Ignoring optional configuration packet"
+                    );
+                }
+                other => {
+                    return Err(NetError::UnexpectedPacketId {
+                        state: "configuration",
+                        actual: other,
+                        expected: configuration::SERVERBOUND_FINISH_CONFIGURATION_PACKET_ID,
+                    })
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn run_play(&mut self, username: &str, join: &JoinData) -> NetResult<()> {
+        let max_players = i32::try_from(self.config.max_players).unwrap_or(i32::MAX);
+        let login = PlayLogin {
+            entity_id: join.entity_id,
+            is_hardcore: false,
+            world_names: join.world_names.clone(),
+            max_players,
+            view_distance: join.view_distance,
+            simulation_distance: join.simulation_distance,
+            reduced_debug_info: false,
+            enable_respawn_screen: true,
+            do_limited_crafting: false,
+            world_type: join.world_type.clone(),
+            world_name: join.world_name.clone(),
+            hashed_seed: join.hashed_seed,
+            game_mode: join.game_mode,
+            previous_game_mode: -1,
+            is_debug: false,
+            is_flat: false,
+            death: None,
+            portal_cooldown: 0,
+        };
+        self.write_packet("play", play::LOGIN_PACKET_ID, &login.encode_payload())
+            .await?;
+
+        let (spawn_x, spawn_y, spawn_z) = join.spawn_block;
+        let spawn = play::encode_spawn_position(spawn_x, spawn_y, spawn_z, 0.0);
+        self.write_packet("play", play::SPAWN_POSITION_PACKET_ID, &spawn)
+            .await?;
+        self.write_packet(
+            "play",
+            play::DIFFICULTY_PACKET_ID,
+            &play::encode_difficulty(2, false),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::ABILITIES_PACKET_ID,
+            &play::encode_abilities(0, 0.05, 0.1),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::HELD_ITEM_SLOT_PACKET_ID,
+            &play::encode_held_item_slot(0),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::UPDATE_HEALTH_PACKET_ID,
+            &play::encode_update_health(20.0, 20, 5.0),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::EXPERIENCE_PACKET_ID,
+            &play::encode_experience(0.0, 0, 0),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::UPDATE_TIME_PACKET_ID,
+            &play::encode_update_time(0, 6000),
+        )
+        .await?;
+        let server_data = play::encode_server_data(&self.config.motd, false)?;
+        self.write_packet("play", play::SERVER_DATA_PACKET_ID, &server_data)
+            .await?;
+        let chunk_x = spawn_x.div_euclid(16);
+        let chunk_z = spawn_z.div_euclid(16);
+        self.write_packet(
+            "play",
+            play::UPDATE_VIEW_POSITION_PACKET_ID,
+            &play::encode_update_view_position(chunk_x, chunk_z),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::UPDATE_VIEW_DISTANCE_PACKET_ID,
+            &play::encode_update_view_distance(join.view_distance),
+        )
+        .await?;
+        self.write_packet(
+            "play",
+            play::SIMULATION_DISTANCE_PACKET_ID,
+            &play::encode_simulation_distance(join.simulation_distance),
+        )
+        .await?;
+        let teleport_id = 1;
+        let position = play::encode_player_position(
+            join.spawn_x,
+            join.spawn_y,
+            join.spawn_z,
+            0.0,
+            0.0,
+            0,
+            teleport_id,
+        );
+        self.write_packet("play", play::POSITION_PACKET_ID, &position)
+            .await?;
+        let welcome = format!("Welcome to Talon, {username}!");
+        let welcome_payload = play::encode_system_chat(&welcome, false)?;
+        self.write_packet("play", play::SYSTEM_CHAT_PACKET_ID, &welcome_payload)
+            .await?;
+
         info!(
             connection_id = self.connection_id,
-            protocol = protocol.get(),
-            username = %login.name,
-            "Offline login accepted; configuration/play join is not implemented yet"
+            protocol = join.protocol,
+            username,
+            "Player joined play state"
         );
+
+        let mut keep_alive_id = 1i64;
+        let mut next_keep_alive = Instant::now() + PLAY_KEEP_ALIVE_INTERVAL;
+        let mut last_received = Instant::now();
+        loop {
+            let now = Instant::now();
+            if now >= next_keep_alive {
+                let payload = play::encode_keep_alive(keep_alive_id);
+                self.write_packet("play", play::KEEP_ALIVE_PACKET_ID, &payload)
+                    .await?;
+                debug!(
+                    connection_id = self.connection_id,
+                    keep_alive_id, "Sent play keep-alive"
+                );
+                keep_alive_id = keep_alive_id.wrapping_add(1);
+                next_keep_alive = now + PLAY_KEEP_ALIVE_INTERVAL;
+                last_received = Instant::now();
+            }
+
+            let wait = next_keep_alive
+                .saturating_duration_since(Instant::now())
+                .min(self.config.read_timeout);
+            match timeout(wait, self.read_packet_inner("play")).await {
+                Err(_) => {
+                    if last_received.elapsed() >= self.config.read_timeout {
+                        return Err(NetError::Timeout);
+                    }
+                }
+                Ok(Ok(packet)) => {
+                    last_received = Instant::now();
+                    match packet.id {
+                        play::PLAYER_POSITION_PACKET_ID => {
+                            let movement = PlayerMove::decode_payload(&packet.payload, false)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                x = movement.x,
+                                y = movement.y,
+                                z = movement.z,
+                                on_ground = movement.on_ground,
+                                "Player position"
+                            );
+                        }
+                        play::POSITION_LOOK_PACKET_ID => {
+                            let movement = PlayerMove::decode_payload(&packet.payload, true)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                x = movement.x,
+                                y = movement.y,
+                                z = movement.z,
+                                yaw = movement.yaw.unwrap_or(0.0),
+                                pitch = movement.pitch.unwrap_or(0.0),
+                                "Player position and look"
+                            );
+                        }
+                        play::LOOK_PACKET_ID => {
+                            let look = PlayerLook::decode_payload(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                yaw = look.yaw,
+                                pitch = look.pitch,
+                                "Player look"
+                            );
+                        }
+                        play::FLYING_PACKET_ID => {
+                            let on_ground = play::decode_flying(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                on_ground, "Player flying"
+                            );
+                        }
+                        play::TELEPORT_CONFIRM_PACKET_ID => {
+                            let confirmed = play::decode_teleport_confirm(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                teleport_id = confirmed,
+                                "Player confirmed teleport"
+                            );
+                        }
+                        play::PLAY_KEEP_ALIVE_PACKET_ID => {
+                            let id = play::decode_keep_alive(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                keep_alive_id = id,
+                                "Player keep-alive response"
+                            );
+                        }
+                        play::PLAY_PONG_PACKET_ID => {
+                            let id = play::decode_pong(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                ping_id = id,
+                                "Player pong"
+                            );
+                        }
+                        play::PLAY_CLIENT_SETTINGS_PACKET_ID => {
+                            let settings = play::decode_play_settings(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                locale = %settings.locale,
+                                view_distance = settings.view_distance,
+                                "Player settings updated"
+                            );
+                        }
+                        play::CHAT_MESSAGE_PACKET_ID => {
+                            let chat = PlayChatMessage::decode_payload(&packet.payload)?;
+                            info!(
+                                connection_id = self.connection_id,
+                                username,
+                                message = %chat.message,
+                                "Chat message"
+                            );
+                        }
+                        play::CHAT_COMMAND_PACKET_ID => {
+                            let command = PlayChatCommand::decode_payload(&packet.payload)?;
+                            info!(
+                                connection_id = self.connection_id,
+                                username,
+                                command = %command.command,
+                                "Chat command"
+                            );
+                        }
+                        play::CHUNK_BATCH_RECEIVED_PACKET_ID => {
+                            let rate = play::decode_chunk_batch_received(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                chunks_per_tick = rate,
+                                "Chunk batch received"
+                            );
+                        }
+                        play::PLAY_HELD_ITEM_SLOT_PACKET_ID => {
+                            let slot = play::decode_play_held_item_slot(&packet.payload)?;
+                            debug!(connection_id = self.connection_id, slot, "Held item slot");
+                        }
+                        play::CONFIGURATION_ACKNOWLEDGED_PACKET_ID => {
+                            play::decode_configuration_acknowledged(&packet.payload)?;
+                            debug!(
+                                connection_id = self.connection_id,
+                                "Player acknowledged configuration"
+                            );
+                        }
+                        other => {
+                            debug!(
+                                connection_id = self.connection_id,
+                                packet_id = other,
+                                "Ignoring unhandled play packet"
+                            );
+                        }
+                    }
+                }
+                Ok(Err(NetError::Io(error)))
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::UnexpectedEof
+                            | std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::BrokenPipe
+                    ) =>
+                {
+                    debug!(
+                        connection_id = self.connection_id,
+                        username, "Player disconnected from play"
+                    );
+                    break;
+                }
+                Ok(Err(error)) => return Err(error),
+            }
+        }
         Ok(())
     }
 

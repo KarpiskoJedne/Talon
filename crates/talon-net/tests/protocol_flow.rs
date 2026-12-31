@@ -2,13 +2,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talon_core::protocol::ProtocolVersion;
-use talon_net::{serve, ServerConfig};
-use talon_protocol::codec::PacketReader;
+use talon_net::{serve, JoinData, ServerConfig};
+use talon_protocol::codec::{PacketReader, PacketWriter};
+use talon_protocol::configuration::{
+    self as config_packets, ClientSettings, REGISTRY_DATA_PACKET_ID,
+};
 use talon_protocol::framing::{FrameCodec, Packet};
 use talon_protocol::handshake::{Handshake, NextState, HANDSHAKE_PACKET_ID};
+use talon_protocol::login::LOGIN_ACKNOWLEDGED_PACKET_ID;
 use talon_protocol::login::{
     offline_uuid, LoginStart, LOGIN_DISCONNECT_PACKET_ID, LOGIN_START_PACKET_ID,
     LOGIN_SUCCESS_PACKET_ID, SET_COMPRESSION_PACKET_ID,
+};
+use talon_protocol::play::{
+    LOGIN_PACKET_ID as PLAY_LOGIN_PACKET_ID, PLAYER_POSITION_PACKET_ID,
+    POSITION_PACKET_ID as PLAY_POSITION_PACKET_ID, TELEPORT_CONFIRM_PACKET_ID,
 };
 use talon_protocol::status::{
     decode_status_response, encode_ping_payload, encode_status_response, PING_PACKET_ID,
@@ -270,4 +278,240 @@ async fn status_response_payload_matches_status_encoder() {
     let _ = LoginStart {
         name: "unused".to_owned(),
     };
+}
+
+fn join_fixture() -> (JoinData, Vec<u8>) {
+    const V765_FIXTURE: &[u8] = include_bytes!("../../talon-data/assets/v765.talon");
+    let store = talon_data::TalonAssetStore::from_bytes(V765_FIXTURE).expect("v765 fixture");
+    let codec = talon_protocol::configuration::encode_registry_data(&store.registries)
+        .expect("registry codec");
+    let join = JoinData::overworld(765, codec.clone());
+    (join, codec)
+}
+
+async fn send_login_acknowledged(stream: &mut TcpStream, codec: &FrameCodec) {
+    send(stream, codec, LOGIN_ACKNOWLEDGED_PACKET_ID, &[]).await;
+}
+
+fn settings_payload() -> Vec<u8> {
+    ClientSettings {
+        locale: "en_us".to_owned(),
+        view_distance: 10,
+        chat_flags: 0,
+        chat_colors: true,
+        skin_parts: 127,
+        main_hand: 1,
+        enable_text_filtering: false,
+        enable_server_listing: true,
+    }
+    .encode_payload()
+}
+
+#[tokio::test]
+async fn login_continues_through_configuration_into_play_join() {
+    let (join, registry_codec) = join_fixture();
+    let server = TestServer::start(
+        ServerConfig::new("Talon test", "Hello play")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let mut stream = connect(&server).await;
+    let codec = FrameCodec::uncompressed();
+
+    send_handshake(&mut stream, 765, NextState::Login).await;
+    send_login_start(&mut stream, "Steve").await;
+    let success = read_packet(&mut stream, &codec).await;
+    assert_eq!(success.id, LOGIN_SUCCESS_PACKET_ID);
+    decode_login_success(765, &success.payload, "Steve");
+
+    send_login_acknowledged(&mut stream, &codec).await;
+    send(
+        &mut stream,
+        &codec,
+        config_packets::CLIENT_SETTINGS_PACKET_ID,
+        &settings_payload(),
+    )
+    .await;
+
+    let features = read_packet(&mut stream, &codec).await;
+    assert_eq!(features.id, config_packets::FEATURE_FLAGS_PACKET_ID);
+    assert_eq!(
+        features.payload,
+        config_packets::encode_feature_flags(&[config_packets::VANILLA_FEATURE_FLAG])
+    );
+    let registry = read_packet(&mut stream, &codec).await;
+    assert_eq!(registry.id, REGISTRY_DATA_PACKET_ID);
+    assert_eq!(registry.payload, registry_codec);
+    assert_eq!(registry.payload.len(), 39_306);
+    let tags = read_packet(&mut stream, &codec).await;
+    assert_eq!(tags.id, config_packets::TAGS_PACKET_ID);
+    assert_eq!(tags.payload, vec![0]);
+    let finish = read_packet(&mut stream, &codec).await;
+    assert_eq!(finish.id, config_packets::FINISH_CONFIGURATION_PACKET_ID);
+    assert!(finish.payload.is_empty());
+
+    send(
+        &mut stream,
+        &codec,
+        config_packets::SERVERBOUND_FINISH_CONFIGURATION_PACKET_ID,
+        &[],
+    )
+    .await;
+
+    let play_login = read_packet(&mut stream, &codec).await;
+    assert_eq!(play_login.id, PLAY_LOGIN_PACKET_ID);
+    let mut reader = PacketReader::new(&play_login.payload);
+    assert_eq!(reader.read_i32().expect("entity id"), 1);
+    assert!(!reader.read_bool().expect("hardcore"));
+    assert_eq!(reader.read_varint().expect("world count"), 3);
+    assert_eq!(
+        reader.read_string(64).expect("world name"),
+        "minecraft:overworld"
+    );
+
+    let mut ids = Vec::new();
+    let position_payload = loop {
+        let packet = read_packet(&mut stream, &codec).await;
+        ids.push(packet.id);
+        if packet.id == PLAY_POSITION_PACKET_ID {
+            break packet.payload;
+        }
+        assert!(ids.len() < 32, "position packet not received");
+    };
+    use talon_protocol::play::{
+        ABILITIES_PACKET_ID, DIFFICULTY_PACKET_ID, EXPERIENCE_PACKET_ID, HELD_ITEM_SLOT_PACKET_ID,
+        SERVER_DATA_PACKET_ID, SIMULATION_DISTANCE_PACKET_ID, SPAWN_POSITION_PACKET_ID,
+        UPDATE_HEALTH_PACKET_ID, UPDATE_TIME_PACKET_ID, UPDATE_VIEW_DISTANCE_PACKET_ID,
+        UPDATE_VIEW_POSITION_PACKET_ID,
+    };
+    assert_eq!(
+        ids,
+        vec![
+            SPAWN_POSITION_PACKET_ID,
+            DIFFICULTY_PACKET_ID,
+            ABILITIES_PACKET_ID,
+            HELD_ITEM_SLOT_PACKET_ID,
+            UPDATE_HEALTH_PACKET_ID,
+            EXPERIENCE_PACKET_ID,
+            UPDATE_TIME_PACKET_ID,
+            SERVER_DATA_PACKET_ID,
+            UPDATE_VIEW_POSITION_PACKET_ID,
+            UPDATE_VIEW_DISTANCE_PACKET_ID,
+            SIMULATION_DISTANCE_PACKET_ID,
+            PLAY_POSITION_PACKET_ID,
+        ]
+    );
+    let mut reader = PacketReader::new(&position_payload);
+    assert_eq!(reader.read_f64().expect("x"), 0.5);
+    assert_eq!(reader.read_f64().expect("y"), 65.0);
+    assert_eq!(reader.read_f64().expect("z"), 0.5);
+    assert_eq!(reader.read_f32().expect("yaw"), 0.0);
+    assert_eq!(reader.read_f32().expect("pitch"), 0.0);
+    assert_eq!(reader.read_i8().expect("flags"), 0);
+    assert_eq!(reader.read_varint().expect("teleport id"), 1);
+
+    let welcome = read_packet(&mut stream, &codec).await;
+    assert_eq!(welcome.id, talon_protocol::play::SYSTEM_CHAT_PACKET_ID);
+    assert!(welcome.payload.starts_with(&[0x0a]));
+
+    // Serverbound play packets are accepted without terminating the session.
+    let mut teleport_confirm = PacketWriter::new();
+    teleport_confirm.write_varint(1);
+    send(
+        &mut stream,
+        &codec,
+        TELEPORT_CONFIRM_PACKET_ID,
+        &teleport_confirm.into_vec(),
+    )
+    .await;
+    let mut movement = PacketWriter::new();
+    movement.write_f64(1.0);
+    movement.write_f64(64.0);
+    movement.write_f64(2.0);
+    movement.write_bool(true);
+    send(
+        &mut stream,
+        &codec,
+        PLAYER_POSITION_PACKET_ID,
+        &movement.into_vec(),
+    )
+    .await;
+    send(
+        &mut stream,
+        &codec,
+        talon_protocol::play::PLAY_CLIENT_SETTINGS_PACKET_ID,
+        &settings_payload(),
+    )
+    .await;
+    drop(stream);
+}
+
+#[tokio::test]
+async fn configured_join_rejects_other_protocols_explicitly() {
+    let (join, _) = join_fixture();
+    let server = TestServer::start(
+        ServerConfig::new("Talon test", "Protocol check")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let codec = FrameCodec::uncompressed();
+    for protocol in [764, 779] {
+        let mut stream = connect(&server).await;
+        send_handshake(&mut stream, protocol, NextState::Login).await;
+        send_login_start(&mut stream, "Steve").await;
+        let packet = read_packet(&mut stream, &codec).await;
+        assert_eq!(packet.id, LOGIN_DISCONNECT_PACKET_ID);
+        let mut reader = PacketReader::new(&packet.payload);
+        let reason = reader.read_string(4096).expect("reason");
+        assert!(reason.contains("765"), "{reason}");
+        assert!(reason.contains(&protocol.to_string()), "{reason}");
+    }
+}
+
+#[tokio::test]
+async fn status_advertises_the_configured_join_protocol() {
+    let (join, _) = join_fixture();
+    let server = TestServer::start(
+        ServerConfig::new("Talon 1.20.4", "Configured status")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let mut stream = connect(&server).await;
+    send_handshake(&mut stream, 779, NextState::Status).await;
+    let codec = FrameCodec::uncompressed();
+    send(&mut stream, &codec, STATUS_REQUEST_PACKET_ID, &[]).await;
+    let response = read_packet(&mut stream, &codec).await;
+    let status = decode_status_response(&response.payload).expect("status");
+    assert_eq!(status.protocol, 765);
+    assert_eq!(status.version_name, "Talon 1.20.4");
+    assert_eq!(status.description, "Configured status");
+}
+
+#[tokio::test]
+async fn configuration_rejects_unexpected_packets() {
+    let (join, _) = join_fixture();
+    let server = TestServer::start(
+        ServerConfig::new("Talon test", "Bad config")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let mut stream = connect(&server).await;
+    let codec = FrameCodec::uncompressed();
+    send_handshake(&mut stream, 765, NextState::Login).await;
+    send_login_start(&mut stream, "Steve").await;
+    let _success = read_packet(&mut stream, &codec).await;
+    send_login_acknowledged(&mut stream, &codec).await;
+    for _ in 0..4 {
+        let _config_packet = read_packet(&mut stream, &codec).await;
+    }
+    send(&mut stream, &codec, 0x7f, &[]).await;
+    let mut buf = [0u8; 8];
+    let read = timeout(Duration::from_secs(2), stream.read(&mut buf))
+        .await
+        .expect("close timeout");
+    assert!(matches!(read, Ok(0) | Err(_)));
 }
