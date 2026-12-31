@@ -1,0 +1,72 @@
+name: Bug report
+description: Report a reproducible problem with Talon.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do not use this form for security vulnerabilities; follow [SECURITY.md](https://github.com/KarpiskoJedne/Talon/blob/main/SECURITY.md) instead. Remove secrets and personal data from logs before posting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - talon-core (Rust runtime / asset loader)
+        - talon-pipeline (Ruby asset compiler)
+        - CI / release workflow
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide commands, configuration, or input needed to reproduce the problem.
+      placeholder: |
+        1. Run ...
+        2. Set ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag, commit SHA, or branch where you observed the issue.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Rust version, Ruby version, or other relevant details.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or output
+      description: Paste logs with secrets removed. Use code fences for readability.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed secrets, tokens, and personal data from this report.
+          required: true
