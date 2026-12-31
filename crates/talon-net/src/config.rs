@@ -1,7 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use talon_game::Game;
 use talon_protocol::framing::DEFAULT_MAX_PACKET_SIZE;
+use crate::players::PlayHub;
 
 /// Source of protocol-encoded `map_chunk` payloads for play chunk streaming.
 ///
@@ -49,6 +51,10 @@ pub struct JoinData {
     /// Optional chunk source for the initial chunk batch sent after the play
     /// join sequence.
     pub chunks: Option<Arc<dyn ChunkSource>>,
+    /// Shared gameplay state.
+    pub game: Option<Arc<Mutex<Game>>>,
+    /// Player registry for play sessions.
+    pub players: Arc<PlayHub>,
 }
 
 impl JoinData {
@@ -75,6 +81,8 @@ impl JoinData {
             spawn_z: 0.5,
             spawn_block: (0, 64, 0),
             chunks: None,
+            game: None,
+            players: Arc::new(PlayHub::new()),
         }
     }
 
@@ -82,6 +90,11 @@ impl JoinData {
     /// join sequence.
     pub fn with_chunks(mut self, chunks: Arc<dyn ChunkSource>) -> Self {
         self.chunks = Some(chunks);
+        self
+    }
+
+    pub fn with_game(mut self, game: Arc<Mutex<Game>>) -> Self {
+        self.game = Some(game);
         self
     }
 }
