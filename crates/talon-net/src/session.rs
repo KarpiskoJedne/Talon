@@ -26,10 +26,13 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tracing::{debug, info, warn};
 
-use crate::config::{JoinData, ServerConfig};
+use crate::config::{ChunkSource, JoinData, ServerConfig};
 use crate::error::{NetError, NetResult};
 
 const PLAY_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(10);
+/// Upper bound applied to the view distance when building the initial chunk
+/// batch around the spawn chunk.
+const MAX_INITIAL_CHUNK_RADIUS: i32 = 32;
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -424,6 +427,21 @@ where
         );
         self.write_packet("play", play::POSITION_PACKET_ID, &position)
             .await?;
+
+        if let Some(chunks) = &join.chunks {
+            let sent = self
+                .send_initial_chunks(chunks.as_ref(), chunk_x, chunk_z, join.view_distance)
+                .await?;
+            if sent > 0 {
+                info!(
+                    connection_id = self.connection_id,
+                    username,
+                    chunks = sent,
+                    "Sent initial chunk batch"
+                );
+            }
+        }
+
         let welcome = format!("Welcome to Talon, {username}!");
         let welcome_payload = play::encode_system_chat(&welcome, false)?;
         self.write_packet("play", play::SYSTEM_CHAT_PACKET_ID, &welcome_payload)
@@ -602,6 +620,49 @@ where
             }
         }
         Ok(())
+    }
+
+    /// Sends the square chunk batch around the spawn chunk from `chunks`.
+    /// Missing chunks are skipped; a source error becomes an explicit invalid
+    /// chunk protocol error and ends the session.
+    async fn send_initial_chunks(
+        &mut self,
+        chunks: &dyn ChunkSource,
+        center_x: i32,
+        center_z: i32,
+        view_distance: i32,
+    ) -> NetResult<usize> {
+        let radius = view_distance.clamp(0, MAX_INITIAL_CHUNK_RADIUS);
+        let mut sent = 0i32;
+        let mut started = false;
+        for chunk_z in (center_z - radius)..=(center_z + radius) {
+            for chunk_x in (center_x - radius)..=(center_x + radius) {
+                let payload = chunks
+                    .map_chunk_payload(chunk_x, chunk_z)
+                    .map_err(|message| NetError::Protocol(ProtocolError::InvalidChunk(message)))?;
+                let Some(payload) = payload else {
+                    continue;
+                };
+                if !started {
+                    self.write_packet(
+                        "play",
+                        play::CHUNK_BATCH_START_PACKET_ID,
+                        &play::encode_chunk_batch_start(),
+                    )
+                    .await?;
+                    started = true;
+                }
+                self.write_packet("play", play::MAP_CHUNK_PACKET_ID, &payload)
+                    .await?;
+                sent += 1;
+            }
+        }
+        if started {
+            let finished = play::encode_chunk_batch_finished(sent);
+            self.write_packet("play", play::CHUNK_BATCH_FINISHED_PACKET_ID, &finished)
+                .await?;
+        }
+        Ok(sent as usize)
     }
 
     async fn send_login_disconnect(&mut self, message: &str) -> NetResult<()> {

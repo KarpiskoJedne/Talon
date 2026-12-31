@@ -1,8 +1,12 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use talon_core::protocol::ProtocolVersion;
-use talon_net::{serve, JoinData, ServerConfig};
+use talon_net::{serve, ChunkSource, JoinData, ServerConfig};
+use talon_protocol::chunk::{
+    encode_overworld_map_chunk, ChunkSection, OVERWORLD_SECTION_COUNT, SECTION_VOLUME,
+};
 use talon_protocol::codec::{PacketReader, PacketWriter};
 use talon_protocol::configuration::{
     self as config_packets, ClientSettings, REGISTRY_DATA_PACKET_ID,
@@ -15,7 +19,8 @@ use talon_protocol::login::{
     LOGIN_SUCCESS_PACKET_ID, SET_COMPRESSION_PACKET_ID,
 };
 use talon_protocol::play::{
-    LOGIN_PACKET_ID as PLAY_LOGIN_PACKET_ID, PLAYER_POSITION_PACKET_ID,
+    CHUNK_BATCH_FINISHED_PACKET_ID, CHUNK_BATCH_RECEIVED_PACKET_ID, CHUNK_BATCH_START_PACKET_ID,
+    LOGIN_PACKET_ID as PLAY_LOGIN_PACKET_ID, MAP_CHUNK_PACKET_ID, PLAYER_POSITION_PACKET_ID,
     POSITION_PACKET_ID as PLAY_POSITION_PACKET_ID, TELEPORT_CONFIRM_PACKET_ID,
 };
 use talon_protocol::status::{
@@ -511,6 +516,161 @@ async fn configuration_rejects_unexpected_packets() {
     send(&mut stream, &codec, 0x7f, &[]).await;
     let mut buf = [0u8; 8];
     let read = timeout(Duration::from_secs(2), stream.read(&mut buf))
+        .await
+        .expect("close timeout");
+    assert!(matches!(read, Ok(0) | Err(_)));
+}
+
+#[derive(Debug)]
+struct TestChunkSource {
+    payloads: HashMap<(i32, i32), Vec<u8>>,
+    fail: bool,
+}
+
+impl ChunkSource for TestChunkSource {
+    fn map_chunk_payload(&self, chunk_x: i32, chunk_z: i32) -> Result<Option<Vec<u8>>, String> {
+        if self.fail {
+            return Err("synthetic chunk source failure".to_owned());
+        }
+        Ok(self.payloads.get(&(chunk_x, chunk_z)).cloned())
+    }
+}
+
+fn test_map_chunk(chunk_x: i32, chunk_z: i32) -> Vec<u8> {
+    let indices = vec![0u16; SECTION_VOLUME];
+    let palettes = [[0u32]; OVERWORLD_SECTION_COUNT];
+    let sections: Vec<ChunkSection<'_>> = palettes
+        .iter()
+        .map(|palette| ChunkSection {
+            palette,
+            indices: &indices,
+        })
+        .collect();
+    encode_overworld_map_chunk(chunk_x, chunk_z, &sections, 39, 0).expect("map chunk payload")
+}
+
+async fn connect_play(server: &TestServer, username: &str) -> (TcpStream, FrameCodec) {
+    let mut stream = connect(server).await;
+    let codec = FrameCodec::uncompressed();
+    send_handshake(&mut stream, 765, NextState::Login).await;
+    send_login_start(&mut stream, username).await;
+    let success = read_packet(&mut stream, &codec).await;
+    assert_eq!(success.id, LOGIN_SUCCESS_PACKET_ID);
+    send_login_acknowledged(&mut stream, &codec).await;
+    send(
+        &mut stream,
+        &codec,
+        config_packets::CLIENT_SETTINGS_PACKET_ID,
+        &settings_payload(),
+    )
+    .await;
+    for _ in 0..4 {
+        let _ = read_packet(&mut stream, &codec).await;
+    }
+    send(
+        &mut stream,
+        &codec,
+        config_packets::SERVERBOUND_FINISH_CONFIGURATION_PACKET_ID,
+        &[],
+    )
+    .await;
+    let login = read_packet(&mut stream, &codec).await;
+    assert_eq!(login.id, PLAY_LOGIN_PACKET_ID);
+    loop {
+        let packet = read_packet(&mut stream, &codec).await;
+        if packet.id == PLAY_POSITION_PACKET_ID {
+            break;
+        }
+    }
+    (stream, codec)
+}
+
+#[tokio::test]
+async fn play_join_streams_chunk_batch_around_spawn() {
+    let (mut join, _) = join_fixture();
+    let mut payloads = HashMap::new();
+    payloads.insert((0, 0), test_map_chunk(0, 0));
+    payloads.insert((1, 0), test_map_chunk(1, 0));
+    payloads.insert((-1, 1), test_map_chunk(-1, 1));
+    join.view_distance = 1;
+    let join = join.with_chunks(Arc::new(TestChunkSource {
+        payloads,
+        fail: false,
+    }));
+    let server = TestServer::start(
+        ServerConfig::new("Talon test", "Hello chunks")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let (mut stream, codec) = connect_play(&server, "Chunky").await;
+
+    let start = read_packet(&mut stream, &codec).await;
+    assert_eq!(start.id, CHUNK_BATCH_START_PACKET_ID);
+    assert!(start.payload.is_empty());
+
+    let mut got: Vec<(i32, i32)> = Vec::new();
+    loop {
+        let packet = read_packet(&mut stream, &codec).await;
+        if packet.id == CHUNK_BATCH_FINISHED_PACKET_ID {
+            let mut reader = PacketReader::new(&packet.payload);
+            assert_eq!(reader.read_varint().expect("batch size"), 3);
+            reader.finish().expect("batch finished payload");
+            break;
+        }
+        assert_eq!(packet.id, MAP_CHUNK_PACKET_ID);
+        let mut reader = PacketReader::new(&packet.payload);
+        let chunk_x = reader.read_i32().expect("chunk x");
+        let chunk_z = reader.read_i32().expect("chunk z");
+        got.push((chunk_x, chunk_z));
+        assert_eq!(
+            packet.payload,
+            test_map_chunk(chunk_x, chunk_z),
+            "chunk ({chunk_x}, {chunk_z}) payload"
+        );
+    }
+    // Chunks are sent row by row in increasing chunk Z, then increasing X.
+    assert_eq!(got, vec![(0, 0), (1, 0), (-1, 1)]);
+
+    let welcome = read_packet(&mut stream, &codec).await;
+    assert_eq!(welcome.id, talon_protocol::play::SYSTEM_CHAT_PACKET_ID);
+
+    let mut batch_received = PacketWriter::new();
+    batch_received.write_f32(0.5);
+    send(
+        &mut stream,
+        &codec,
+        CHUNK_BATCH_RECEIVED_PACKET_ID,
+        &batch_received.into_vec(),
+    )
+    .await;
+    send(
+        &mut stream,
+        &codec,
+        talon_protocol::play::PLAY_CLIENT_SETTINGS_PACKET_ID,
+        &settings_payload(),
+    )
+    .await;
+    drop(stream);
+}
+
+#[tokio::test]
+async fn chunk_source_failure_ends_the_play_session() {
+    let (mut join, _) = join_fixture();
+    join.view_distance = 0;
+    let join = join.with_chunks(Arc::new(TestChunkSource {
+        payloads: HashMap::new(),
+        fail: true,
+    }));
+    let server = TestServer::start(
+        ServerConfig::new("Talon test", "Broken chunks")
+            .with_compression_threshold(None)
+            .with_join_data(join),
+    )
+    .await;
+    let (mut stream, _codec) = connect_play(&server, "Unlucky").await;
+    let mut byte = [0u8; 1];
+    let read = timeout(Duration::from_secs(2), stream.read(&mut byte))
         .await
         .expect("close timeout");
     assert!(matches!(read, Ok(0) | Err(_)));

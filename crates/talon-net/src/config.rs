@@ -3,6 +3,18 @@ use std::time::Duration;
 
 use talon_protocol::framing::DEFAULT_MAX_PACKET_SIZE;
 
+/// Source of protocol-encoded `map_chunk` payloads for play chunk streaming.
+///
+/// Implementations live outside the network crate so the session layer stays
+/// independent of world storage and game state. The session sends the chunks
+/// returned for the square around the player's spawn chunk in a chunk batch.
+pub trait ChunkSource: Send + Sync + std::fmt::Debug {
+    /// Returns the complete `map_chunk` payload for the chunk at the given
+    /// chunk coordinates, or `None` when no chunk exists there. An error
+    /// aborts the connection with an explicit protocol error.
+    fn map_chunk_payload(&self, chunk_x: i32, chunk_z: i32) -> Result<Option<Vec<u8>>, String>;
+}
+
 /// Play join data for one versioned protocol pipeline. The session layer only
 /// serves clients whose handshake protocol equals [`JoinData::protocol`]; all
 /// other login attempts are disconnected explicitly.
@@ -34,6 +46,9 @@ pub struct JoinData {
     pub spawn_z: f64,
     /// Block position used for `spawn_position`.
     pub spawn_block: (i32, i16, i32),
+    /// Optional chunk source for the initial chunk batch sent after the play
+    /// join sequence.
+    pub chunks: Option<Arc<dyn ChunkSource>>,
 }
 
 impl JoinData {
@@ -59,7 +74,15 @@ impl JoinData {
             spawn_y: 65.0,
             spawn_z: 0.5,
             spawn_block: (0, 64, 0),
+            chunks: None,
         }
+    }
+
+    /// Attaches a chunk source used to stream the spawn area after the play
+    /// join sequence.
+    pub fn with_chunks(mut self, chunks: Arc<dyn ChunkSource>) -> Self {
+        self.chunks = Some(chunks);
+        self
     }
 }
 
