@@ -245,6 +245,7 @@ mod tests {
             entities: HashMap::new(),
             mechanics: HashMap::new(),
             modules: BTreeMap::new(),
+            registries: Vec::new(),
         };
         let mut gravity = ModuleDescriptor::new(
             "mechanic:gravity".parse().expect("id"),

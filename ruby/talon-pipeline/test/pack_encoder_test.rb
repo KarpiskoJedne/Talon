@@ -156,6 +156,109 @@ class PackEncoderTest < Minitest::Test
     assert_equal TalonPipeline::PackEncoder.encode(first), TalonPipeline::PackEncoder.encode(second)
   end
 
+  def minimal_v3_pack
+    nbt = "\x0a\x00\x00".b
+    pack = minimal_pack
+    pack['registries'] = [
+      {
+        'name' => 'minecraft:dimension_type',
+        'entries' => [
+          { 'name' => 'minecraft:overworld', 'nbt_base64' => [nbt].pack('m0') }
+        ]
+      }
+    ]
+    pack
+  end
+
+  def test_encodes_v3_header_sections_and_registry_section_after_modules
+    bytes = TalonPipeline::PackEncoder.encode(minimal_v3_pack)
+    str = ->(value) { [value.bytesize].pack('n') + value }
+
+    # A v3 pack is the v2 body with the magic/version changed and a registry
+    # section appended after the modules.
+    v2_body = TalonPipeline::PackEncoder.encode(minimal_pack)
+    expected_prefix = 'TAL3'.b + [3].pack('n') + v2_body.byteslice(6..)
+    expected = expected_prefix + [1].pack('N') + str.call('minecraft:dimension_type') +
+               [1].pack('N') + str.call('minecraft:overworld') + [3].pack('N') + "\x0a\x00\x00".b
+    assert_equal expected, bytes
+  end
+
+  def test_v3_round_trip_preserves_registries_and_reencodes_identically
+    pack = minimal_v3_pack
+    bytes = TalonPipeline::PackEncoder.encode(pack)
+    decoded = TalonPipeline::PackDecoder.decode(bytes)
+    assert_equal 1, decoded['registries'].length
+    registry = decoded['registries'].first
+    assert_equal 'minecraft:dimension_type', registry['name']
+    entry = registry['entries'].first
+    assert_equal 'minecraft:overworld', entry['name']
+    assert_equal "\x0a\x00\x00".b, entry['nbt']
+    assert_equal bytes, TalonPipeline::PackEncoder.encode(decoded)
+  end
+
+  def test_v2_packs_decode_without_registry_section
+    decoded = TalonPipeline::PackDecoder.decode(TalonPipeline::PackEncoder.encode(minimal_pack))
+    refute decoded.key?('registries')
+  end
+
+  def test_v3_encoder_rejects_invalid_registries_and_nbt
+    pack = minimal_v3_pack
+    pack['registries'][0]['name'] = ''
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/registry name cannot be empty/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'][0]['entries'] << pack['registries'][0]['entries'].first.dup
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/duplicate entry minecraft:overworld/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'] << pack['registries'].first.dup
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/duplicate registry entry/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'][0]['entries'][0]['nbt_base64'] = 'not base64!'
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/invalid base64 NBT/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'][0]['entries'][0]['nbt_base64'] = [''].pack('m0')
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/NBT is empty/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'][0]['entries'][0]['nbt_base64'] = ["\x08\x00\x00".b].pack('m0')
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/compound tag/, error.message)
+
+    pack = minimal_v3_pack
+    pack['registries'][0]['entries'][0].delete('nbt_base64')
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackEncoder.encode(pack) }
+    assert_match(/missing NBT data/, error.message)
+  end
+
+  def test_v3_decoder_rejects_truncated_trailing_and_bad_registry_data
+    bytes = TalonPipeline::PackEncoder.encode(minimal_v3_pack)
+
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackDecoder.decode(bytes + 'x') }
+    assert_match(/trailing bytes after v3 pack/, error.message)
+
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackDecoder.decode(bytes[0...-1]) }
+    assert_match(/truncated v3 pack/, error.message)
+
+    bad_version = bytes.dup
+    bad_version[4, 2] = [2].pack('n')
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackDecoder.decode(bad_version) }
+    assert_match(/unsupported v3 format version/, error.message)
+
+    # Replace the first entry NBT tag byte (last 3 bytes are the NBT payload).
+    bad_nbt = bytes.dup
+    bad_nbt.setbyte(bad_nbt.bytesize - 3, 0x08)
+    error = assert_raises(TalonPipeline::FormatError) { TalonPipeline::PackDecoder.decode(bad_nbt) }
+    assert_match(/compound tag/, error.message)
+  end
+
   def test_encoder_rejects_inverted_protocol_range
     pack = minimal_pack
     pack['modules'].first['min_protocol'] = 800

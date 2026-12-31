@@ -279,6 +279,7 @@ mod tests {
             entities: HashMap::new(),
             mechanics: HashMap::new(),
             modules: BTreeMap::new(),
+            registries: Vec::new(),
         };
         store.blocks.insert("minecraft:air".to_owned(), 0);
         store.blocks.insert("minecraft:stone".to_owned(), stone_id);

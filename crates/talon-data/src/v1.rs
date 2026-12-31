@@ -66,6 +66,7 @@ pub fn parse(bytes: &[u8]) -> io::Result<TalonAssetStore> {
         entities,
         mechanics,
         modules: BTreeMap::new(),
+        registries: Vec::new(),
     })
 }
 

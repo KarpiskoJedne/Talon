@@ -41,7 +41,7 @@ cd ../../node/talon-proto-lab && npm ci
 ## Workspace overview
 
 - `crates/talon-core` — shared IDs, module contracts, protocol boundaries
-- `crates/talon-data` — `.talon` v1/v2 loaders and registry access
+- `crates/talon-data` — `.talon` v1/v2/v3 loaders and registry access
 - `crates/talon-protocol` — framing, primitives, handshake/status/login
 - `crates/talon-net` — TCP listener and status/login sessions
 - `crates/talon-world` — chunks and Talon Native world storage

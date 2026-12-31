@@ -11,6 +11,49 @@ end
 class RegistryBuilderTest < Minitest::Test
   include PipelineTestHelpers
 
+  def test_minecraft_1_20_4_registry_fixture_loads_registries
+    registry = TalonPipeline::RegistrySource.minecraft_1_20_4_fixture
+    assert_equal true, registry.fixture
+    assert_equal 765, registry.min_protocol
+    assert_equal 765, registry.max_protocol
+    assert_equal 3700, registry.data_version
+    assert_equal 15, registry.blocks.length
+    assert_equal 9, registry.blocks.fetch('minecraft:grass_block')
+    assert_equal 120, registry.entities.fetch('minecraft:zombie')['id']
+    assert_equal %w[
+      minecraft:trim_pattern minecraft:trim_material minecraft:chat_type
+      minecraft:dimension_type minecraft:damage_type minecraft:worldgen/biome
+    ], registry.registries.map { |item| item['name'] }
+    assert_equal 145, registry.registries.sum { |item| item['entries'].length }
+    dimension_types = registry.registries.find { |item| item['name'] == 'minecraft:dimension_type' }
+    overworld = dimension_types['entries'].first
+    assert_equal 'minecraft:overworld', overworld['name']
+    assert_equal 0x0a, overworld['nbt'].getbyte(0)
+    assert_equal 6, registry.counts['registries']
+    assert_equal 145, registry.counts['registry_entries']
+  end
+
+  def test_registry_source_rejects_invalid_registries
+    error = assert_raises(TalonPipeline::RegistryError) do
+      TalonPipeline::RegistrySource.from_hash({ 'registries' => 'nope' })
+    end
+    assert_match(/must be an array/, error.message)
+
+    error = assert_raises(TalonPipeline::RegistryError) do
+      TalonPipeline::RegistrySource.from_hash(
+        { 'registries' => [{ 'name' => 'minecraft:test', 'entries' => [{ 'name' => 'a', 'nbt_base64' => '***' }] }] }
+      )
+    end
+    assert_match(/invalid base64 NBT/, error.message)
+
+    error = assert_raises(TalonPipeline::RegistryError) do
+      TalonPipeline::RegistrySource.from_hash(
+        { 'registries' => [{ 'name' => 'minecraft:test', 'entries' => [{ 'name' => 'a', 'nbt_base64' => ['AA=='].pack('m0') }] }] }
+      )
+    end
+    assert_match(/compound tag/, error.message)
+  end
+
   def test_minimal_fixture_is_explicitly_a_fixture
     registry = TalonPipeline::RegistrySource.minimal_fixture
     assert_equal true, registry.fixture
@@ -374,6 +417,34 @@ class RegistryBuilderTest < Minitest::Test
       'type' => 'object'
     }
     assert_equal TalonPipeline::PackEncoder.encode(first), TalonPipeline::PackEncoder.encode(second)
+  end
+
+  def test_v765_fixture_bytes_match_minecraft_1_20_4_registry_snapshot
+    bytes = TalonPipeline::Fixture.v765_bytes
+    pack = TalonPipeline::PackDecoder.decode(bytes)
+
+    assert_equal 'TAL3', bytes.byteslice(0, 4)
+    assert_equal 3, bytes.byteslice(4, 2).unpack1('n')
+    assert_equal 765, pack['protocol']
+    assert_equal '1.20.4', pack['release_version']
+    assert_equal 3700, pack['data_version']
+    assert_equal 15, pack['blocks'].length
+    assert_equal({ 'minecraft:stone' => 1, 'minecraft:grass_block' => 9, 'minecraft:oak_leaves' => 264 },
+                 pack['blocks'].slice('minecraft:stone', 'minecraft:grass_block', 'minecraft:oak_leaves'))
+    assert_equal 120, pack['entities'].fetch('minecraft:zombie')['id']
+    assert_equal 6, pack['registries'].length
+    assert_equal 145, pack['registries'].sum { |registry| registry['entries'].length }
+    dimension_types = pack['registries'].find { |registry| registry['name'] == 'minecraft:dimension_type' }
+    assert_equal %w[minecraft:overworld minecraft:overworld_caves minecraft:the_end minecraft:the_nether],
+                 dimension_types['entries'].map { |entry| entry['name'] }
+    assert_equal 0x0a, dimension_types['entries'].first['nbt'].getbyte(0)
+
+    assert_equal true, TalonPipeline::Coverage.evaluate(pack)['complete']
+    assert_equal bytes, TalonPipeline::PackEncoder.encode(pack)
+
+    fixture_path = File.join(TalonPipeline::REPO_ROOT, 'crates', 'talon-data', 'assets', 'v765.talon')
+    assert File.file?(fixture_path), "missing generated fixture #{fixture_path}"
+    assert_equal bytes, File.binread(fixture_path)
   end
 
   def test_v779_fixture_bytes_match_offline_fixture_data

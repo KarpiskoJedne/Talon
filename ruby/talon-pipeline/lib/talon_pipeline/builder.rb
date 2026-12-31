@@ -22,7 +22,7 @@ module TalonPipeline
     class << self
       def pack_hash(registry_source:, protocol:, release_version:, data_version:, descriptors: nil)
         descriptors ||= DescriptorBuilder.build(registry_source)
-        {
+        pack = {
           'protocol' => Integer(protocol),
           'release_version' => release_version.to_s,
           'data_version' => Integer(data_version || 0),
@@ -31,6 +31,8 @@ module TalonPipeline
           'mechanics' => registry_source.mechanics,
           'modules' => descriptors
         }
+        pack['registries'] = registry_source.registries unless registry_source.registries.empty?
+        pack
       end
     end
 

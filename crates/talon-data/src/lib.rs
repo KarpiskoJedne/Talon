@@ -2,13 +2,15 @@
 //!
 //! Format v1 (`TALN`) is the original compact fixture format and remains
 //! readable. Format v2 (`TAL2`) adds release metadata and module descriptors.
-//! The Ruby pipeline encoder in `ruby/talon-pipeline` must stay byte-for-byte
-//! compatible with the parsers in this crate.
+//! Format v3 (`TAL3`) adds a registry codec section for versioned network
+//! registries. The Ruby pipeline encoder in `ruby/talon-pipeline` must stay
+//! byte-for-byte compatible with the parsers in this crate.
 
 #![forbid(unsafe_code)]
 
 pub mod v1;
 pub mod v2;
+pub mod v3;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Cursor, Read};
@@ -19,6 +21,7 @@ use talon_core::protocol::{ProtocolRange, ProtocolVersion};
 
 pub const MAGIC_V1: &[u8; 4] = b"TALN";
 pub const MAGIC_V2: &[u8; 4] = b"TAL2";
+pub const MAGIC_V3: &[u8; 4] = b"TAL3";
 
 #[derive(Debug, Clone)]
 pub struct EntityData {
@@ -26,6 +29,35 @@ pub struct EntityData {
     pub health: f32,
     pub attack_damage: f32,
     pub movement_speed: f32,
+}
+
+/// One entry of a versioned network registry, in registry ID order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistryEntry {
+    pub name: String,
+    /// Anonymous network NBT compound (root tag byte plus payload).
+    pub nbt: Vec<u8>,
+}
+
+/// A network registry stored in registry order. The position of an entry in
+/// [`Registry::entries`] is its protocol registry ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Registry {
+    pub name: String,
+    pub entries: Vec<RegistryEntry>,
+}
+
+impl Registry {
+    pub fn entry(&self, name: &str) -> Option<&RegistryEntry> {
+        self.entries.iter().find(|entry| entry.name == name)
+    }
+
+    pub fn id_of(&self, name: &str) -> Option<i32> {
+        self.entries
+            .iter()
+            .position(|entry| entry.name == name)
+            .and_then(|index| i32::try_from(index).ok())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +70,9 @@ pub struct TalonAssetStore {
     pub entities: HashMap<String, EntityData>,
     pub mechanics: HashMap<String, String>,
     pub modules: BTreeMap<ModuleId, ModuleDescriptor>,
+    /// Versioned network registries, empty for formats without a registry
+    /// codec section.
+    pub registries: Vec<Registry>,
 }
 
 impl TalonAssetStore {
@@ -47,7 +82,7 @@ impl TalonAssetStore {
         Self::from_bytes(&bytes)
     }
 
-    /// Parses either format v1 (`TALN`) or v2 (`TAL2`) from memory.
+    /// Parses format v1 (`TALN`), v2 (`TAL2`), or v3 (`TAL3`) from memory.
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
         if bytes.len() < 4 {
             return Err(io::Error::new(
@@ -63,6 +98,7 @@ impl TalonAssetStore {
                 Ok(store)
             }
             magic if magic == MAGIC_V2 => v2::parse(bytes),
+            magic if magic == MAGIC_V3 => v3::parse(bytes),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "Invalid .talon magic bytes",
@@ -80,6 +116,12 @@ impl TalonAssetStore {
 
     pub fn module(&self, id: &ModuleId) -> Option<&ModuleDescriptor> {
         self.modules.get(id)
+    }
+
+    pub fn registry(&self, name: &str) -> Option<&Registry> {
+        self.registries
+            .iter()
+            .find(|registry| registry.name == name)
     }
 }
 
@@ -177,7 +219,7 @@ mod tests {
     use super::*;
     use talon_core::module::ModuleKind;
 
-    const V1_FIXTURE: &[u8] = include_bytes!("../assets/v765.talon");
+    const V1_FIXTURE: &[u8] = include_bytes!("../assets/legacy_v1.talon");
 
     #[test]
     fn loads_v1_pack_and_synthesizes_modules() {

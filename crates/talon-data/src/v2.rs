@@ -31,62 +31,66 @@ pub fn parse(bytes: &[u8]) -> io::Result<TalonAssetStore> {
         )));
     }
 
-    let protocol_value = read_u32(&mut file)?;
+    let store = parse_body(&mut file, format_version)?;
+    ensure_exhausted(&file, bytes.len(), "v2")?;
+    Ok(store)
+}
+
+/// Parses the shared v2/v3 sections (header fields through module descriptors).
+/// The caller must check for trailing bytes after format-specific sections.
+pub(crate) fn parse_body(
+    file: &mut Cursor<&[u8]>,
+    format_version: u16,
+) -> io::Result<TalonAssetStore> {
+    let protocol_value = read_u32(file)?;
     let protocol = ProtocolVersion::new(protocol_value)
         .map_err(|err| invalid(format!("invalid protocol number: {err}")))?;
-    let release_version = read_string(&mut file, MAX_STRING_LEN)?;
-    let data_version = read_u32(&mut file)?;
+    let release_version = read_string(file, MAX_STRING_LEN)?;
+    let data_version = read_u32(file)?;
 
-    let block_count = checked_count(read_u32(&mut file)?)?;
+    let block_count = checked_count(read_u32(file)?)?;
     let mut blocks = HashMap::with_capacity(block_count);
     for _ in 0..block_count {
-        let name = read_string(&mut file, MAX_STRING_LEN)?;
-        let id = read_u32(&mut file)?;
+        let name = read_string(file, MAX_STRING_LEN)?;
+        let id = read_u32(file)?;
         if blocks.insert(name.clone(), id).is_some() {
             return Err(invalid(format!("duplicate block entry {name}")));
         }
     }
 
-    let entity_count = checked_count(read_u32(&mut file)?)?;
+    let entity_count = checked_count(read_u32(file)?)?;
     let mut entities = HashMap::with_capacity(entity_count);
     for _ in 0..entity_count {
-        let name = read_string(&mut file, MAX_STRING_LEN)?;
+        let name = read_string(file, MAX_STRING_LEN)?;
         let entity = EntityData {
-            id: read_i32(&mut file)?,
-            health: read_f32(&mut file)?,
-            attack_damage: read_f32(&mut file)?,
-            movement_speed: read_f32(&mut file)?,
+            id: read_i32(file)?,
+            health: read_f32(file)?,
+            attack_damage: read_f32(file)?,
+            movement_speed: read_f32(file)?,
         };
         if entities.insert(name.clone(), entity).is_some() {
             return Err(invalid(format!("duplicate entity entry {name}")));
         }
     }
 
-    let mechanics_count = checked_count(read_u32(&mut file)?)?;
+    let mechanics_count = checked_count(read_u32(file)?)?;
     let mut mechanics = HashMap::with_capacity(mechanics_count);
     for _ in 0..mechanics_count {
-        let key = read_string(&mut file, MAX_STRING_LEN)?;
-        let value = read_string(&mut file, MAX_STRING_LEN)?;
+        let key = read_string(file, MAX_STRING_LEN)?;
+        let value = read_string(file, MAX_STRING_LEN)?;
         if mechanics.insert(key.clone(), value).is_some() {
             return Err(invalid(format!("duplicate mechanic entry {key}")));
         }
     }
 
-    let module_count = checked_count(read_u32(&mut file)?)?;
+    let module_count = checked_count(read_u32(file)?)?;
     let mut modules = BTreeMap::new();
     for _ in 0..module_count {
-        let descriptor = read_module(&mut file, protocol)?;
+        let descriptor = read_module(file, protocol)?;
         let id = descriptor.id.clone();
         if modules.insert(id.clone(), descriptor).is_some() {
             return Err(invalid(format!("duplicate module descriptor {id}")));
         }
-    }
-
-    if file.position() != bytes.len() as u64 {
-        return Err(invalid(format!(
-            "trailing bytes after v2 pack: {}",
-            bytes.len() as u64 - file.position()
-        )));
     }
 
     Ok(TalonAssetStore {
@@ -98,7 +102,22 @@ pub fn parse(bytes: &[u8]) -> io::Result<TalonAssetStore> {
         entities,
         mechanics,
         modules,
+        registries: Vec::new(),
     })
+}
+
+pub(crate) fn ensure_exhausted(
+    file: &Cursor<&[u8]>,
+    total_len: usize,
+    label: &str,
+) -> io::Result<()> {
+    if file.position() != total_len as u64 {
+        return Err(invalid(format!(
+            "trailing bytes after {label} pack: {}",
+            total_len as u64 - file.position()
+        )));
+    }
+    Ok(())
 }
 
 fn read_module(
@@ -215,7 +234,7 @@ fn read_bool(file: &mut Cursor<&[u8]>, field: &str) -> io::Result<bool> {
     }
 }
 
-fn checked_count(value: u32) -> io::Result<usize> {
+pub(crate) fn checked_count(value: u32) -> io::Result<usize> {
     let count = value as usize;
     if count > MAX_ENTRIES {
         return Err(invalid(format!(
@@ -225,7 +244,7 @@ fn checked_count(value: u32) -> io::Result<usize> {
     Ok(count)
 }
 
-fn invalid(message: impl Into<String>) -> io::Error {
+pub(crate) fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 

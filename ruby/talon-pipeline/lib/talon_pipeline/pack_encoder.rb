@@ -3,10 +3,12 @@
 require 'json'
 
 module TalonPipeline
-  # Encodes format v2 (TAL2) packs exactly as specified in
-  # spec/data-format/talon-v2.md.
+  # Encodes format v2 (TAL2) and v3 (TAL3) packs exactly as specified in
+  # spec/data-format/talon-v2.md and spec/data-format/talon-v3.md.
   class PackEncoder
     MAGIC = 'TAL2'
+    MAGIC_V2 = 'TAL2'
+    MAGIC_V3 = 'TAL3'
 
     class << self
       def encode(pack)
@@ -25,9 +27,10 @@ module TalonPipeline
 
     def encode(pack)
       pack = stringify_hash(pack)
+      registries = normalize_registries(fetched(pack, 'registries', nil))
       output = String.new(encoding: Encoding::BINARY)
-      output << MAGIC
-      output << [2].pack('n')
+      output << (registries.nil? ? MAGIC_V2 : MAGIC_V3)
+      output << [registries.nil? ? 2 : 3].pack('n')
       output << [u32!(fetched(pack, 'protocol'), 'protocol', min: 1)].pack('N')
       output << self.class.encode_string(fetched(pack, 'release_version', '').to_s)
       output << [u32!(fetched(pack, 'data_version', 0), 'data_version')].pack('N')
@@ -59,6 +62,8 @@ module TalonPipeline
       modules = normalize_modules(fetched(pack, 'modules', []))
       output << [modules.length].pack('N')
       modules.each { |mod| encode_module(output, mod) }
+
+      encode_registries(output, registries) unless registries.nil?
       output
     end
 
@@ -131,6 +136,87 @@ module TalonPipeline
         end
         result[key] = value.to_s
       end.sort.to_h
+    end
+
+    def normalize_registries(raw)
+      return nil if raw.nil?
+      raise FormatError, 'registries must be an Array' unless raw.is_a?(Array)
+
+      seen = {}
+      raw.map do |raw_registry|
+        unless raw_registry.is_a?(Hash)
+          raise FormatError, 'registry definition must be a Hash'
+        end
+
+        registry = stringify_hash(raw_registry)
+        name = registry['name'].to_s
+        raise FormatError, 'registry name cannot be empty' if name.empty?
+        raise FormatError, "duplicate registry entry #{name}" if seen[name]
+
+        seen[name] = true
+        raw_entries = fetched(registry, 'entries')
+        raise FormatError, "registry #{name} entries must be an Array" unless raw_entries.is_a?(Array)
+
+        entry_names = {}
+        entries = raw_entries.map do |raw_entry|
+          unless raw_entry.is_a?(Hash)
+            raise FormatError, "registry #{name} entry must be a Hash"
+          end
+
+          entry = stringify_hash(raw_entry)
+          entry_name = entry['name'].to_s
+          raise FormatError, "registry #{name} entry name cannot be empty" if entry_name.empty?
+          if entry_names[entry_name]
+            raise FormatError, "registry #{name} has duplicate entry #{entry_name}"
+          end
+
+          entry_names[entry_name] = true
+          { name: entry_name, nbt: normalize_registry_nbt(entry, "registry #{name} entry #{entry_name}") }
+        end
+        { name: name, entries: entries }
+      end
+    end
+
+    def normalize_registry_nbt(entry, label)
+      bytes = if entry.key?('nbt')
+                raw = entry['nbt']
+                raise FormatError, "#{label} nbt must be a String" unless raw.is_a?(String)
+
+                raw.b
+              elsif entry.key?('nbt_base64')
+                raw = entry['nbt_base64']
+                raise FormatError, "#{label} nbt_base64 must be a String" unless raw.is_a?(String)
+
+                begin
+                  raw.unpack1('m0')
+                rescue ArgumentError => e
+                  raise FormatError, "#{label} has invalid base64 NBT: #{e.message}"
+                end
+              else
+                raise FormatError, "#{label} is missing NBT data (nbt or nbt_base64)"
+              end
+      raise FormatError, "#{label} NBT is empty" if bytes.empty?
+      unless bytes.getbyte(0) == 0x0a
+        raise FormatError, "#{label} NBT must start with a compound tag (0x0a)"
+      end
+      if bytes.bytesize > MAX_REGISTRY_NBT_BYTES
+        raise FormatError, "#{label} NBT is too large (#{bytes.bytesize} bytes)"
+      end
+
+      bytes
+    end
+
+    def encode_registries(output, registries)
+      output << [registries.length].pack('N')
+      registries.each do |registry|
+        output << self.class.encode_string(registry[:name])
+        output << [registry[:entries].length].pack('N')
+        registry[:entries].each do |entry|
+          output << self.class.encode_string(entry[:name])
+          output << [entry[:nbt].bytesize].pack('N')
+          output << entry[:nbt]
+        end
+      end
     end
 
     def normalize_modules(modules)

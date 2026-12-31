@@ -14,6 +14,8 @@ module TalonPipeline
   DEFAULT_LOCK_PATH = File.join(REPO_ROOT, 'data', 'versions.lock.json')
   DEFAULT_PACKS_DIR = File.join(REPO_ROOT, 'data', 'packs')
   DEFAULT_FIXTURE_PATH = File.join(GEM_ROOT, 'fixtures', 'minimal_registry.json')
+  MINECRAFT_1_20_4_FIXTURE_PATH = File.join(GEM_ROOT, 'fixtures', 'minecraft_1_20_4_registry.json')
+  MAX_REGISTRY_NBT_BYTES = 16 << 20
 
   MIN_VERSION = '1.9'
   DEFAULT_MIN_PROTOCOL = 107

@@ -4,7 +4,8 @@ require 'json'
 require 'stringio'
 
 module TalonPipeline
-  # Parser for format v2 packs used by build verification and `check`.
+  # Parser for format v2 (TAL2) and v3 (TAL3) packs used by build
+  # verification and `check`.
   class PackDecoder
     class << self
       def decode(bytes)
@@ -19,10 +20,17 @@ module TalonPipeline
     def decode(bytes)
       io = StringIO.new(bytes.to_s.b)
       magic = read_exact(io, 4)
-      raise FormatError, 'invalid v2 .talon magic bytes' unless magic == PackEncoder::MAGIC
+      expected_version = case magic
+                         when PackEncoder::MAGIC_V2 then 2
+                         when PackEncoder::MAGIC_V3 then 3
+                         else raise FormatError, "invalid .talon magic bytes #{magic.inspect}"
+                         end
+      @format_version = expected_version
 
       format_version = read_u16(io)
-      raise FormatError, "unsupported v2 format version #{format_version}" unless format_version == 2
+      unless format_version == expected_version
+        raise FormatError, "unsupported v#{expected_version} format version #{format_version}"
+      end
 
       protocol = read_u32(io)
       raise FormatError, 'invalid protocol number 0' if protocol.zero?
@@ -73,12 +81,14 @@ module TalonPipeline
         modules << descriptor
       end
 
+      registries = expected_version == 3 ? read_registries(io) : nil
+
       trailing = io.read
       if trailing && !trailing.empty?
-        raise FormatError, "trailing bytes after v2 pack: #{trailing.bytesize}"
+        raise FormatError, "trailing bytes after v#{expected_version} pack: #{trailing.bytesize}"
       end
 
-      {
+      pack = {
         'protocol' => protocol,
         'release_version' => release_version,
         'data_version' => data_version,
@@ -87,9 +97,46 @@ module TalonPipeline
         'mechanics' => mechanics,
         'modules' => modules
       }
+      pack['registries'] = registries unless registries.nil?
+      pack
     end
 
     private
+
+    def read_registries(io)
+      seen = {}
+      read_u32(io).times.map do
+        name = read_string(io)
+        raise FormatError, 'registry name cannot be empty' if name.empty?
+        raise FormatError, "duplicate registry entry #{name}" if seen[name]
+
+        seen[name] = true
+        entry_names = {}
+        entries = read_u32(io).times.map do
+          entry_name = read_string(io)
+          raise FormatError, "registry #{name} entry name cannot be empty" if entry_name.empty?
+          if entry_names[entry_name]
+            raise FormatError, "registry #{name} has duplicate entry #{entry_name}"
+          end
+
+          entry_names[entry_name] = true
+          length = read_u32(io)
+          if length.zero?
+            raise FormatError, "registry #{name} entry #{entry_name} has an empty NBT payload"
+          end
+          if length > MAX_REGISTRY_NBT_BYTES
+            raise FormatError, "registry #{name} entry #{entry_name} NBT length #{length} exceeds limit"
+          end
+          nbt = read_exact(io, length)
+          unless nbt.getbyte(0) == 0x0a
+            raise FormatError, "registry #{name} entry #{entry_name} NBT must start with a compound tag (0x0a)"
+          end
+
+          { 'name' => entry_name, 'nbt' => nbt }
+        end
+        { 'name' => name, 'entries' => entries }
+      end
+    end
 
     def read_module(io)
       id = read_string(io)
@@ -199,7 +246,7 @@ module TalonPipeline
 
       bytes = io.read(length)
       if bytes.nil? || bytes.bytesize != length
-        raise FormatError, 'truncated v2 pack'
+        raise FormatError, "truncated v#{@format_version || 2} pack"
       end
 
       bytes

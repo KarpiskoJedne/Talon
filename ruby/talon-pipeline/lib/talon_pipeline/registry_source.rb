@@ -8,7 +8,8 @@ module TalonPipeline
   # overrides. The built-in source is a tiny fixture, not full Minecraft data.
   class RegistrySource
     attr_reader :name, :description, :fixture, :blocks, :entities, :mechanics,
-                :modules, :min_protocol, :max_protocol, :data_version, :path, :sha256
+                :modules, :registries, :min_protocol, :max_protocol, :data_version,
+                :path, :sha256
 
     class << self
       def from_file(path, fixture: nil)
@@ -34,6 +35,10 @@ module TalonPipeline
       def minimal_fixture
         from_file(DEFAULT_FIXTURE_PATH, fixture: true)
       end
+
+      def minecraft_1_20_4_fixture
+        from_file(MINECRAFT_1_20_4_FIXTURE_PATH, fixture: true)
+      end
     end
 
     def initialize(data, path: nil, fixture: false, sha256: nil)
@@ -48,6 +53,7 @@ module TalonPipeline
       @entities = normalize_entities(data['entities'] || {})
       @mechanics = normalize_mechanics(data['mechanics'] || {})
       @modules = normalize_modules(data['modules'] || {})
+      @registries = normalize_registries(data['registries'])
       range = data['protocol_range']
       if range.nil? && (data.key?('min_protocol') || data.key?('max_protocol'))
         range = { 'min' => data['min_protocol'], 'max' => data['max_protocol'] }
@@ -69,7 +75,9 @@ module TalonPipeline
         'blocks' => @blocks.length,
         'entities' => @entities.length,
         'mechanics' => @mechanics.length,
-        'explicit_modules' => @modules.length
+        'explicit_modules' => @modules.length,
+        'registries' => @registries.length,
+        'registry_entries' => @registries.sum { |registry| registry['entries'].length }
       }
     end
 
@@ -166,6 +174,75 @@ module TalonPipeline
 
         result[id] = attrs
       end
+    end
+
+    def normalize_registries(raw)
+      return [] if raw.nil?
+      raise RegistryError, 'registry entries must be an array' unless raw.is_a?(Array)
+
+      seen = {}
+      raw.map do |raw_registry|
+        raise RegistryError, 'registry definition must be an object' unless raw_registry.is_a?(Hash)
+
+        registry = TalonPipeline.snake_keys(raw_registry)
+        name = registry['name'].to_s
+        raise RegistryError, 'registry name cannot be empty' if name.empty?
+        raise RegistryError, "duplicate registry entry #{name}" if seen[name]
+
+        seen[name] = true
+        raw_entries = registry['entries']
+        unless raw_entries.is_a?(Array)
+          raise RegistryError, "registry #{name} entries must be an array"
+        end
+
+        entry_names = {}
+        entries = raw_entries.map do |raw_entry|
+          raise RegistryError, "registry #{name} entry must be an object" unless raw_entry.is_a?(Hash)
+
+          entry = TalonPipeline.snake_keys(raw_entry)
+          entry_name = entry['name'].to_s
+          raise RegistryError, "registry #{name} entry name cannot be empty" if entry_name.empty?
+          if entry_names[entry_name]
+            raise RegistryError, "registry #{name} has duplicate entry #{entry_name}"
+          end
+
+          entry_names[entry_name] = true
+          {
+            'name' => entry_name,
+            'nbt' => registry_entry_nbt(entry, "registry #{name} entry #{entry_name}")
+          }
+        end
+        { 'name' => name, 'entries' => entries }
+      end
+    end
+
+    def registry_entry_nbt(entry, label)
+      bytes = if entry.key?('nbt_base64')
+                raw = entry['nbt_base64']
+                raise RegistryError, "#{label} nbt_base64 must be a String" unless raw.is_a?(String)
+
+                begin
+                  raw.unpack1('m0')
+                rescue ArgumentError => e
+                  raise RegistryError, "#{label} has invalid base64 NBT: #{e.message}"
+                end
+              elsif entry.key?('nbt')
+                raw = entry['nbt']
+                raise RegistryError, "#{label} nbt must be a String" unless raw.is_a?(String)
+
+                raw.b
+              else
+                raise RegistryError, "#{label} is missing NBT data (nbt or nbt_base64)"
+              end
+      raise RegistryError, "#{label} NBT is empty" if bytes.empty?
+      unless bytes.getbyte(0) == 0x0a
+        raise RegistryError, "#{label} NBT must start with a compound tag (0x0a)"
+      end
+      if bytes.bytesize > MAX_REGISTRY_NBT_BYTES
+        raise RegistryError, "#{label} NBT is too large (#{bytes.bytesize} bytes)"
+      end
+
+      bytes
     end
 
     def normalize_protocol_range(raw)

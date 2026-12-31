@@ -19,7 +19,7 @@ protocol test harness.
 | Path | Purpose |
 | --- | --- |
 | `crates/talon-core/` | Shared IDs, protocol-number boundaries, module contracts, and configuration primitives |
-| `crates/talon-data/` | Parser and registry access for v1 (`TALN`) and v2 (`TAL2`) `.talon` data packs |
+| `crates/talon-data/` | Parser and registry access for v1 (`TALN`), v2 (`TAL2`), and v3 (`TAL3`) `.talon` data packs |
 | `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, and version eras |
 | `crates/talon-net/` | Tokio TCP listener and per-connection session state for status and offline login |
 | `crates/talon-world/` | Paletted chunk columns and checksummed, atomic Talon Native world storage |
@@ -29,7 +29,7 @@ protocol test harness.
 | `ruby/talon-pipeline/` | Offline-capable Ruby asset sync, `.talon` pack build, and validation pipeline |
 | `ruby/talon-script/` | Ruby control-plane client and CLI for the local control socket |
 | `node/talon-proto-lab/` | Node.js protocol driver, transparent framing tap, and oracle harness used for protocol tests |
-| `spec/data-format/` | `.talon` v2 binary format specification |
+| `spec/data-format/` | `.talon` v2 and v3 binary format specifications |
 | `spec/control-protocol/` | Control protocol v1 specification |
 | `data/protocol/` | Curated historical release/protocol provenance used by the Ruby pipeline |
 | `talon-assets/` | Deployment profile notes; not consumed by the runtime yet |
@@ -40,10 +40,12 @@ protocol test harness.
   negotiation, and offline-mode login success across protocol boundaries from
   1.9 (107) onward. Sessions end after login success until the configuration and
   play layers are implemented.
-- **Versioned data packs** — v1 and v2 `.talon` loaders, generated module
-  descriptors, and a Ruby pipeline with `sync`, `build`, `check`, and `compile`
-  commands. The checked-in `v779.talon` pack is built from minimal offline
-  fixture data, not full Minecraft registries.
+- **Versioned data packs** — v1, v2, and v3 `.talon` loaders, generated module
+  descriptors, network registry codecs in v3, and a Ruby pipeline with `sync`,
+  `build`, `check`, and `compile` commands. The checked-in `v765.talon` v3
+  fixture carries the offline 1.20.4 registry codec exported from the pinned
+  `minecraft-data` package with a Talon block palette subset; `v779.talon` is a
+  minimal v2 fixture and not full Minecraft registries.
 - **World storage** — in-memory paletted chunk columns plus per-chunk atomic
   records with CRC32 validation and a world manifest.
 - **Headless game core** — module defaults/overrides, dependency/conflict
