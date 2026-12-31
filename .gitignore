@@ -4,12 +4,10 @@
 
 # Ruby / Bundler local state
 /.bundle/
-/talon-pipeline/.bundle/
-/talon-pipeline/vendor/bundle/
-/coverage/
-
-# Local Ruby LSP files
-/.ruby-lsp/
+**/.bundle/
+**/vendor/bundle/
+**/coverage/
+**/.ruby-lsp/
 
 # Local environment files and secrets
 .env
@@ -18,6 +16,7 @@
 
 # Release artifacts
 /dist/
+*.tar.gz
 
 # Logs
 *.log
@@ -29,16 +28,16 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+*~
 
 # Node
-node_modules/
-.nyc_output/
+**/node_modules/
+**/.nyc_output/
 
-# Cache
-.cache/
-.data/packs/
-
-# Talon generated
+# Talon caches, generated data, and runtime files
+/.cache/
+**/.cache/
+/data/packs/
 *.sock
 *.tmp
 *.tmp-*
