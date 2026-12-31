@@ -1,0 +1,32 @@
+PATH
+  remote: .
+  specs:
+    talon-script (0.1.0)
+      json (~> 2.7)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    drb (2.3.2)
+    json (2.19.9)
+    minitest (6.1.0)
+      drb (~> 2.0)
+      prism (>= 1.5, < 3)
+    prism (2.3.0-x86_64-linux-gnu)
+
+PLATFORMS
+  x86_64-linux-gnu
+
+DEPENDENCIES
+  minitest (~> 6.1)
+  talon-script!
+
+CHECKSUMS
+  drb (2.3.2)
+  json (2.19.9)
+  minitest (6.1.0)
+  prism (2.3.0-x86_64-linux-gnu)
+  talon-script (0.1.0)
+
+BUNDLED WITH
+  4.0.20

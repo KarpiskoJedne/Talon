@@ -4,13 +4,16 @@
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
-    "build": "cargo build --release --locked",
-    "run": "cargo run --release --locked -p talon-core",
-    "test": "npm run test:rust && npm run test:pipeline",
+    "build": "cargo build --release --locked -p talon-server",
+    "run": "cargo run --release --locked -p talon-server",
+    "test": "npm run test:rust && npm run test:pipeline && npm run test:script && npm run test:node",
     "test:rust": "cargo test --workspace --all-targets --locked",
-    "test:pipeline": "cd talon-pipeline && bundle exec ruby test/compiler_test.rb",
+    "test:pipeline": "cd ruby/talon-pipeline && for f in test/*_test.rb; do bundle exec ruby \"$f\" || exit 1; done",
+    "test:script": "cd ruby/talon-script && for f in test/*_test.rb; do bundle exec ruby \"$f\" || exit 1; done",
+    "test:node": "cd node/talon-proto-lab && npm test",
     "lint": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "lint:node": "cd node/talon-proto-lab && npm run lint",
     "format": "cargo fmt --all",
-    "pipeline": "cd talon-pipeline && bundle exec ruby compiler.rb"
+    "pipeline": "cd ruby/talon-pipeline && bundle exec ruby exe/talon-pipeline"
   }
 }
