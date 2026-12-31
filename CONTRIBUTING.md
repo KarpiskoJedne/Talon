@@ -1,75 +1,101 @@
 # Contributing to Talon
 
-Thanks for your interest in improving Talon. This project is in early development, so focused changes with clear tests and documentation are especially valuable.
+Thanks for your interest in improving Talon. This project is in early
+development, so focused changes with clear tests and documentation are
+especially valuable.
 
 ## Before you start
 
-- For large features, refactors, or `.talon` format changes, open an issue first so the approach can be discussed.
-- Read [SECURITY.md](SECURITY.md) before reporting anything security-related. Do not open public issues for vulnerabilities.
-- Talon is distributed under the source-available [LICENSE](LICENSE), not an OSI-approved open-source license. By submitting a contribution, you confirm that you have the right to submit it and agree that it may be distributed as part of Talon under `LICENSE`.
-- Do not add third-party code or dependencies unless their license is compatible with Talon's license and the change is justified.
+- For large features, refactors, protocol-version additions, or `.talon` format
+  changes, open an issue first so the approach can be discussed.
+- Read [SECURITY.md](SECURITY.md) before reporting anything security-related.
+  Do not open public issues for vulnerabilities.
+- Talon is distributed under the source-available [LICENSE](LICENSE), not an
+  OSI-approved open-source license. By submitting a contribution, you confirm
+  that you have the right to submit it and agree that it may be distributed as
+  part of Talon under `LICENSE`.
+- Do not add third-party code or dependencies unless their license is
+  compatible with Talon's license and the change is justified.
 
 ## Development setup
 
 Requirements:
 
-- Rust stable with `rustfmt` and `clippy` (the repository pins stable in `rust-toolchain.toml`)
-- Ruby 4.0.7 with Bundler 4 for the asset pipeline
-- Node.js is optional and only needed for the `npm run ...` shortcuts
+- Rust stable with `rustfmt` and `clippy` (the repository pins stable in
+  `rust-toolchain.toml`)
+- Ruby 4.0.7 with Bundler 4 for the asset pipeline and control client
+- Node.js 20+ for `node/talon-proto-lab`
+- Network access for dependency installation and live pipeline `sync` commands
 
 ```bash
 git clone https://github.com/KarpiskoJedne/Talon.git
 cd Talon
-cargo build --locked
-cd talon-pipeline && bundle install
+
+cargo build --release --locked -p talon-server
+
+cd ruby/talon-pipeline && bundle install
+cd ../talon-script && bundle install
+cd ../../node/talon-proto-lab && npm ci
 ```
 
-## Making changes
+## Workspace overview
 
-1. Create a focused branch from `main`.
-2. Keep changes small and scoped. Avoid unrelated formatting or refactors.
-3. Add or update tests for the behavior you change.
-4. Update documentation when commands, configuration, layout, or behavior changes.
-5. Run the relevant checks before opening a pull request.
+- `crates/talon-core` — shared IDs, module contracts, protocol boundaries
+- `crates/talon-data` — `.talon` v1/v2 loaders and registry access
+- `crates/talon-protocol` — framing, primitives, handshake/status/login
+- `crates/talon-net` — TCP listener and status/login sessions
+- `crates/talon-world` — chunks and Talon Native world storage
+- `crates/talon-game` — headless game runtime and module integration
+- `crates/talon-control` — control protocol v1 server
+- `crates/talon-server` — `talon` binary
+- `ruby/talon-pipeline` — release sync, pack build, validation
+- `ruby/talon-script` — control client and CLI
+- `node/talon-proto-lab` — protocol driver, tap, and test harness
 
-### Required checks
+## Tests and checks
+
+Run from the repository root unless noted:
 
 ```bash
-# From the repository root
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
+cargo build --release --locked -p talon-server
 
-# Ruby pipeline
-cd talon-pipeline
-ruby -c compiler.rb
-bundle exec ruby test/compiler_test.rb
+cd ruby/talon-pipeline
+for f in test/*_test.rb; do bundle exec ruby "$f"; done
+
+cd ../talon-script
+for f in test/*_test.rb; do bundle exec ruby "$f"; done
+
+cd ../../node/talon-proto-lab
+npm run lint
+npm test
 ```
 
-With Node.js installed, `npm run lint` and `npm run test` run these checks as shortcuts. Pipeline tests must not call Mojang or any external network service.
+Or use `npm run test` and `npm run lint` / `npm run lint:node` from the root.
+Pipeline tests and script tests are offline; `talon-pipeline sync` uses live
+Mojang metadata and must not be added to the test suite.
 
-### `.talon` format changes
+## Changing formats or protocol handling
 
-Changes to the binary asset format must update all of the following in the same pull request:
+- `.talon` format changes must stay in sync between the Ruby encoder/decoder,
+  the Rust parsers, both test suites, the format spec, and tracked fixtures.
+- Do not guess protocol numbers, packet IDs, or registry IDs. Packet tables and
+  registries must come from versioned data packs or explicit generated sources
+  with provenance. Document unsupported versions honestly.
+- Keep changes to `spec/` in English and update `README.md`/`AGENTS.md` when
+  commands or layout change.
 
-- `talon-pipeline/compiler.rb` encoder
-- `talon-core/src/assets.rs` parser
-- Rust and Ruby tests
-- Regenerated tracked fixtures under `talon-core/assets/` when applicable
-- Format documentation in `README.md` and `AGENTS.md`
+## Submitting changes
 
-### Release versioning
+- Keep each commit focused on one concern and use English imperative commit
+  messages.
+- Do not bump versions unless asked; releases are triggered from the
+  `talon-server` version in Cargo metadata.
+- The [pull request template](.github/pull_request_template.md) lists the
+  expected verification steps.
 
-Do not bump `talon-core`'s version in a pull request unless a maintainer asks for it. Merging a version bump to `main` triggers the automatic release workflow.
-
-## Pull requests
-
-- Fill out the pull request template.
-- Link the related issue when one exists.
-- Describe what changed, why, and how it was tested.
-- Keep pull requests free of secrets, private logs, generated build output, and unrelated files.
-- Make sure CI passes. Maintainers may ask for changes before merging.
-
-## Reporting bugs and requesting features
-
-Use the GitHub issue forms. Include the affected component (`talon-core`, `talon-pipeline`, CI/release, or documentation), steps to reproduce, expected and actual behavior, and relevant logs with secrets removed.
+Use the GitHub issue forms. Include the affected component (crate, Ruby gem,
+proto-lab, CI/release, or documentation), steps to reproduce, expected and
+actual behavior, and relevant logs with secrets removed.

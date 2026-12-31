@@ -3,161 +3,189 @@
 [![CI](https://github.com/KarpiskoJedne/Talon/actions/workflows/ci.yml/badge.svg)](https://github.com/KarpiskoJedne/Talon/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Source--Available%201.0-orange.svg)](LICENSE)
 
-Talon is a multi-machine, high-performance Minecraft engine workspace written primarily in Rust, with a Ruby pipeline for compiling versioned game assets into a compact binary format.
+Talon is a multi-machine, high-performance Minecraft engine workspace written
+primarily in Rust, with Ruby asset and control-plane tooling and a Node.js
+protocol test harness.
 
-> **Project status:** early development. The repository currently provides the asset-store format, a Ruby asset compiler, a Rust asset loader, and a TCP server scaffold. Minecraft protocol handling, world simulation, and multi-machine coordination are not implemented yet.
+> **Project status:** early development. The repository currently provides
+> bounded Minecraft framing, handshake/status/login state handling for protocol
+> 1.9+, versioned `.talon` data packs, a headless world/game core with native
+> chunk storage, and a local Unix-socket control protocol. Configuration/play
+> packet handling, full world simulation, and multi-machine coordination are
+> not implemented yet.
 
-## Current capabilities
-
-- **Rust workspace (`talon-core`)** — parses and validates `.talon` asset stores containing protocol metadata, blocks, entities, and mechanics.
-- **Embedded default assets** — the runtime embeds `talon-core/assets/v765.talon`, so the release binary is self-contained.
-- **Configurable server listener** — binds a TCP address, accepts connections, and logs them. Incoming connections are not yet handled as Minecraft sessions.
-- **Ruby asset pipeline (`talon-pipeline`)** — fetches Mojang's version manifest and compiles the pipeline's default block, entity, and mechanics mappings into a `.talon` binary.
-- **Automated quality checks** — Rust formatting, Clippy, Rust tests, Ruby syntax checks, and Ruby pipeline tests run in GitHub Actions.
-- **Automatic GitHub releases** — pushing a new `talon-core` version to `main` builds and publishes a Linux release archive with checksums.
-
-## Repository layout
+## Workspace layout
 
 | Path | Purpose |
 | --- | --- |
-| `talon-core/` | Rust library and binary crate for the Talon runtime |
-| `talon-core/src/assets.rs` | `.talon` binary asset-store parser and tests |
-| `talon-core/assets/v765.talon` | Compiled protocol 765 asset fixture embedded in the binary |
-| `talon-pipeline/` | Ruby asset compiler and Minitest suite |
-| `talon-assets/config.json` | Deployment profile notes; not yet consumed by the runtime |
-| `.github/workflows/ci.yml` | CI workflow for pushes, pull requests, and manual runs |
-| `.github/workflows/release.yml` | Automatic GitHub release workflow |
-| `AGENTS.md` | Repository-specific guidance for coding agents |
-| `LICENSE` | Talon Source-Available License 1.0 |
+| `crates/talon-core/` | Shared IDs, protocol-number boundaries, module contracts, and configuration primitives |
+| `crates/talon-data/` | Parser and registry access for v1 (`TALN`) and v2 (`TAL2`) `.talon` data packs |
+| `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, and version eras |
+| `crates/talon-net/` | Tokio TCP listener and per-connection session state for status and offline login |
+| `crates/talon-world/` | Paletted chunk columns and checksummed, atomic Talon Native world storage |
+| `crates/talon-game/` | Headless game runtime, module manager wiring, world blocks, entities, and deterministic ticks |
+| `crates/talon-control/` | Unix-socket NDJSON control protocol v1 server |
+| `crates/talon-server/` | `talon` server binary: loads a data pack, starts TCP and optional control sockets |
+| `ruby/talon-pipeline/` | Offline-capable Ruby asset sync, `.talon` pack build, and validation pipeline |
+| `ruby/talon-script/` | Ruby control-plane client and CLI for the local control socket |
+| `node/talon-proto-lab/` | Node.js protocol driver, transparent framing tap, and oracle harness used for protocol tests |
+| `spec/data-format/` | `.talon` v2 binary format specification |
+| `spec/control-protocol/` | Control protocol v1 specification |
+| `data/protocol/` | Curated historical release/protocol provenance used by the Ruby pipeline |
+| `talon-assets/` | Deployment profile notes; not consumed by the runtime yet |
+
+## Current capabilities
+
+- **Status and login sessions** — handshake, server-list ping/pong, compression
+  negotiation, and offline-mode login success across protocol boundaries from
+  1.9 (107) onward. Sessions end after login success until the configuration and
+  play layers are implemented.
+- **Versioned data packs** — v1 and v2 `.talon` loaders, generated module
+  descriptors, and a Ruby pipeline with `sync`, `build`, `check`, and `compile`
+  commands. The checked-in `v779.talon` pack is built from minimal offline
+  fixture data, not full Minecraft registries.
+- **World storage** — in-memory paletted chunk columns plus per-chunk atomic
+  records with CRC32 validation and a world manifest.
+- **Headless game core** — module defaults/overrides, dependency/conflict
+  checks, world block edits, entity spawning, and a small gravity/mob-movement
+  tick.
+- **Local control protocol v1** — request/response `hello`, atomic module
+  `apply`, event `subscribe`, and server-pushed events over a Unix socket.
+- **Protocol test harness** — Node.js status/login probes, version resolution
+  with explicit driver-gap reporting, and a transparent packet tap.
 
 ## Requirements
 
-- **Rust:** stable toolchain with `rustfmt` and `clippy` (see `rust-toolchain.toml`)
-- **Ruby:** 4.0.7 with Bundler 4 (only needed for `talon-pipeline`)
-- **Node.js:** optional; only needed to use the `npm run ...` shortcuts in `package.json`
-- **Network access:** required for `bundle install` and for fetching Mojang metadata when running the asset pipeline
+- **Rust:** stable toolchain with `rustfmt` and `clippy` (pinned in
+  `rust-toolchain.toml`)
+- **Ruby:** 4.0.7 with Bundler 4 for `ruby/talon-pipeline` and
+  `ruby/talon-script`
+- **Node.js:** 20+ for `node/talon-proto-lab`
+- **Network access:** only needed for `bundle install`/`npm ci` and pipeline
+  commands that fetch Mojang metadata. Pipeline tests are offline.
 
 ## Quick start
 
 ```bash
-git clone https://github.com/KarpiskoJedne/Talon.git
-cd Talon
-
-# Build the runtime and embedded assets
-cargo build --release --locked
-
-# Start the TCP server scaffold on 0.0.0.0:25565
-cargo run --release --locked -p talon-core
+# Build and run the server with the embedded v779 fixture pack
+cargo build --release --locked -p talon-server
+cargo run --release --locked -p talon-server
 ```
 
-The embedded asset store is loaded at startup. The server logs the loaded asset counts and then listens for connections.
-
-### Runtime configuration
+By default the server listens on `0.0.0.0:25565` and logs asset/module counts
+at startup. Useful runtime environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `TALON_BIND_ADDR` | `0.0.0.0:25565` | TCP address the server binds to |
-| `TALON_ASSET_PATH` | embedded `talon-core/assets/v765.talon` | Path to a compiled `.talon` asset store to load instead of the embedded one |
+| `TALON_BIND_ADDR` | `0.0.0.0:25565` | TCP listen address |
+| `TALON_ASSET_PATH` | embedded `crates/talon-data/assets/v779.talon` | Load another `.talon` pack |
+| `TALON_CONTROL_SOCKET` | unset | Enable the control protocol on this Unix socket path |
 
-Examples:
+Example:
 
 ```bash
-TALON_BIND_ADDR=127.0.0.1:25565 cargo run --release --locked -p talon-core
-TALON_ASSET_PATH=/path/to/v765.talon cargo run --release --locked -p talon-core
+TALON_BIND_ADDR=127.0.0.1:25565 \
+TALON_CONTROL_SOCKET=/tmp/talon-control.sock \
+cargo run --release --locked -p talon-server
 ```
 
-## Asset pipeline
-
-The Ruby pipeline fetches Mojang's version manifest, compiles the current default asset mappings, and writes a protocol-specific binary to `talon-core/assets/`.
+## Tests and checks
 
 ```bash
-cd talon-pipeline
-bundle install
-bundle exec ruby compiler.rb
-```
-
-The compiler currently writes `v765.talon` unless the version metadata provides a `protocol_version`. The runtime embeds `talon-core/assets/v765.talon` at compile time, so rebuild the Rust binary after regenerating that file or point `TALON_ASSET_PATH` at another compiled store.
-
-### `.talon` format
-
-All integers are big-endian and strings are length-prefixed:
-
-1. Magic bytes: `TALN`
-2. Protocol version: `u32`
-3. Blocks: `u32` count, then repeated `u16` name length + UTF-8 name + `u32` id
-4. Entities: `u32` count, then repeated `u16` name length + UTF-8 name + `i32` id + three `f32` values (`health`, `attack_damage`, `movement_speed`)
-5. Mechanics: `u32` count, then repeated `u16` key length + key + `u16` value length + value
-
-Keep the Ruby encoder, Rust parser, tests, and compiled fixture in sync when changing this format.
-
-## Development
-
-### Rust checks
-
-```bash
+# Rust formatting, Clippy, tests, and release build
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
-```
+cargo build --release --locked -p talon-server
 
-### Pipeline checks
-
-```bash
-cd talon-pipeline
+# Ruby asset pipeline (offline tests)
+cd ruby/talon-pipeline
 bundle install
-ruby -c compiler.rb
-bundle exec ruby test/compiler_test.rb
+for f in test/*_test.rb; do bundle exec ruby "$f"; done
+
+# Ruby control client (offline tests)
+cd ruby/talon-script
+bundle install
+for f in test/*_test.rb; do bundle exec ruby "$f"; done
+
+# Node protocol lab
+cd node/talon-proto-lab
+npm ci
+npm test
 ```
 
-### npm shortcuts
-
-With Node.js installed, the workspace scripts are available from the repository root:
+Root `package.json` shortcuts:
 
 | Command | Action |
 | --- | --- |
-| `npm run build` | `cargo build --release --locked` |
-| `npm run run` | Runs `talon-core` in release mode |
-| `npm run test` | Runs Rust tests and Ruby pipeline tests |
-| `npm run lint` | Runs `cargo fmt --check` and Clippy |
-| `npm run format` | Formats Rust code with `cargo fmt` |
-| `npm run pipeline` | Runs the Ruby asset compiler |
+| `npm run build` | Build the release `talon` binary |
+| `npm run run` | Run `talon-server` in release mode |
+| `npm run test` | Run Rust, pipeline, script, and proto-lab tests |
+| `npm run test:rust` | Run workspace Rust tests |
+| `npm run test:pipeline` | Run all Ruby pipeline tests |
+| `npm run test:script` | Run all Ruby control client tests |
+| `npm run test:node` | Run Node proto-lab tests |
+| `npm run lint` | Rust formatting and Clippy checks |
+| `npm run lint:node` | Node syntax lint |
+| `npm run pipeline` | Run the Ruby pipeline executable |
 
-Run `bundle install` in `talon-pipeline/` before using pipeline-related npm scripts.
+## Asset pipeline
 
-## CI and releases
+The Ruby pipeline lives in `ruby/talon-pipeline` and is documented in
+[`ruby/talon-pipeline/README.md`](ruby/talon-pipeline/README.md). In short:
 
-### Continuous integration
+```bash
+cd ruby/talon-pipeline
+bundle exec ruby exe/talon-pipeline sync
+bundle exec ruby exe/talon-pipeline build --registry-data path/to/registry.json
+bundle exec ruby exe/talon-pipeline check
+```
 
-`.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatches, and calls from the release workflow. It performs:
+Without `--registry-data`, `build` uses the explicit minimal fixture registry
+(7 blocks, 2 entities, 3 mechanics). Production packs require a real registry
+input; the binary format is specified in
+[`spec/data-format/talon-v2.md`](spec/data-format/talon-v2.md).
 
-- Rust formatting, Clippy (`-D warnings`), all workspace tests, and a release build
-- Ruby syntax checks and pipeline tests
+## Control protocol and sidecar
 
-### Automatic releases
+When `TALON_CONTROL_SOCKET` is set, the server exposes newline-delimited JSON
+messages over a Unix socket. The Ruby client can query state, apply module
+batches atomically, and subscribe to events:
 
-`.github/workflows/release.yml` runs on every push to `main` and on manual dispatch:
+```bash
+cd ruby/talon-script
+TALON_CONTROL_SOCKET=/tmp/talon-control.sock bundle exec ruby exe/talon-script hello
+```
 
-1. It calls the CI workflow and waits for it to pass.
-2. It reads the `talon-core` package version from Cargo metadata and derives the tag `v<version>`.
-3. If a GitHub Release for that tag does not exist, it builds `talon-core`, packages `talon-<tag>-x86_64-unknown-linux-gnu.tar.gz` with `README.md` and `LICENSE`, and generates `SHA256SUMS`.
-4. It publishes the GitHub Release with automatically generated release notes.
-5. If the release already exists, the publish steps are skipped, so pushes that do not change the version are safe.
+The wire contract is in
+[`spec/control-protocol/control-v1.md`](spec/control-protocol/control-v1.md).
+Runtime event publication is still being wired; the current server can deliver
+events injected into its broadcast channel.
 
-To publish a release, bump `version` in `talon-core/Cargo.toml`, update `Cargo.lock` (for example with `cargo check --workspace`), and push or merge to `main`. The workflow uses the repository `GITHUB_TOKEN` with `contents: write`, so the repository must allow workflows to create releases.
+## CI, releases, and contribution
 
-## Contributing and security
-
+- `.github/workflows/ci.yml` runs Rust formatting, Clippy, tests, release
+  build, Ruby pipeline tests, Ruby control client tests, and Node proto-lab
+  tests.
+- `.github/workflows/release.yml` builds `talon-server`, packages
+  `target/release/talon` as `talon-v<version>-x86_64-unknown-linux-gnu.tar.gz`
+  with `SHA256SUMS`, and publishes a GitHub Release when the tag does not exist.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-- Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - Coding agents should follow [AGENTS.md](AGENTS.md).
 
 ## License
 
-Talon is distributed under the **Talon Source-Available License 1.0**. It is not an OSI-approved open-source license. In particular:
+Talon is distributed under the **Talon Source-Available License 1.0**. It is not
+an OSI-approved open-source license. In particular:
 
-- You may use, run, study, and modify the Software, including operating game servers and paid server-hosting services.
-- Forks must retain copyright and license notices, be clearly identified as modified and unofficial, and attribute the original Talon project.
-- You may not sell or distribute the Software or a Fork as a standalone game engine or development product, or use it to create or market a competing game engine.
+- You may use, run, study, and modify the Software, including operating game
+  servers and paid server-hosting services.
+- Forks must retain copyright and license notices, be clearly identified as
+  modified and unofficial, and attribute the original Talon project.
+- You may not sell or distribute the Software or a Fork as a standalone game
+  engine or development product, or use it to create or market a competing game
+  engine.
 - Redistribution must include this license and may not weaken its restrictions.
 
 The complete and controlling terms are in [LICENSE](LICENSE).
