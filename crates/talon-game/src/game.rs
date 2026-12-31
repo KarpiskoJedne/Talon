@@ -9,6 +9,7 @@ use talon_data::TalonAssetStore;
 
 use crate::entity::{Entity, Vec3};
 use crate::error::GameError;
+use crate::player::Player;
 use crate::world::World;
 
 /// Maps stable world-local block state IDs to registry names and back.
@@ -69,6 +70,7 @@ pub struct Game {
     blocks: BlockTable,
     modules: ModuleManager,
     world: World,
+    players: BTreeMap<u64, Player>,
     entities: BTreeMap<u64, Entity>,
     mob_health: HashMap<ModuleId, f32>,
     mob_speed: HashMap<ModuleId, f32>,
@@ -106,6 +108,7 @@ impl Game {
             blocks,
             modules,
             world: World::new(),
+            players: BTreeMap::new(),
             entities: BTreeMap::new(),
             mob_health,
             mob_speed,
@@ -199,6 +202,48 @@ impl Game {
         );
         self.entities.insert(id, entity);
         Ok(id)
+    }
+
+    pub fn add_player(&mut self, uuid: [u8; 16], username: String, position: Vec3) -> Result<u64, GameError> {
+        if self.players.values().any(|p| p.username == username) {
+            return Err(GameError::PlayerAlreadyOnline(username));
+        }
+
+        let id = self.next_entity_id;
+        self.next_entity_id += 1;
+
+        let player = Player {
+            id,
+            uuid,
+            username,
+            position,
+            yaw: 0.0,
+            pitch: 0.0,
+            on_ground: true,
+        };
+        self.players.insert(id, player);
+        Ok(id)
+    }
+
+    pub fn remove_player(&mut self, id: u64) -> Option<Player> {
+        self.players.remove(&id)
+    }
+
+    pub fn player(&self, id: u64) -> Option<&Player> {
+        self.players.get(&id)
+    }
+
+    pub fn players(&self) -> impl Iterator<Item = &Player> {
+        self.players.values()
+    }
+
+    pub fn update_player(&mut self, id: u64, position: Vec3, yaw: Option<f32>, pitch: Option<f32>, on_ground: bool) -> Result<(), GameError> {
+        let player = self.players.get_mut(&id).ok_or(GameError::UnknownPlayer(id))?;
+        player.position = position;
+        if let Some(yaw) = yaw { player.yaw = yaw; }
+        if let Some(pitch) = pitch { player.pitch = pitch; }
+        player.on_ground = on_ground;
+        Ok(())
     }
 
     /// Runs one deterministic simulation tick.

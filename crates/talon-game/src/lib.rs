@@ -10,6 +10,7 @@
 pub mod entity;
 pub mod error;
 pub mod game;
+pub mod player;
 pub mod world;
 
 pub use entity::{Entity, Vec3};

@@ -17,6 +17,10 @@ pub enum GameError {
     ModuleDisabled(String),
     #[error("mob module {0} is not present in this data pack")]
     UnknownMob(String),
+    #[error("player {0} is already online")]
+    PlayerAlreadyOnline(String),
+    #[error("player {0} is not online")]
+    UnknownPlayer(u64),
     #[error("block {0} is not present in this data pack")]
     UnknownBlock(String),
     #[error("chunk error: {0}")]
