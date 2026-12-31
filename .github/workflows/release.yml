@@ -46,10 +46,10 @@ jobs:
           set -euo pipefail
 
           version="$(cargo metadata --no-deps --format-version 1 |
-            jq -r '.packages[] | select(.name == "talon-core") | .version')"
+            jq -r '.packages[] | select(.name == "talon-server") | .version')"
 
           if [[ -z "$version" || "$version" == "null" ]]; then
-            echo "::error::Could not read the talon-core version from Cargo metadata"
+            echo "::error::Could not read the talon-server version from Cargo metadata"
             exit 1
           fi
 
@@ -67,7 +67,7 @@ jobs:
 
       - name: Build release binary
         if: steps.version.outputs.exists == 'false'
-        run: cargo build --release --locked -p talon-core
+        run: cargo build --release --locked -p talon-server
 
       - name: Package release artifacts
         if: steps.version.outputs.exists == 'false'
@@ -79,7 +79,7 @@ jobs:
 
           archive="talon-${TAG}-x86_64-unknown-linux-gnu"
           mkdir -p "dist/${archive}"
-          cp target/release/talon-core "dist/${archive}/talon-core"
+          cp target/release/talon "dist/${archive}/talon"
           cp README.md LICENSE "dist/${archive}/"
           tar -C dist -czf "dist/${archive}.tar.gz" "${archive}"
           (cd dist && sha256sum "${archive}.tar.gz" > SHA256SUMS)

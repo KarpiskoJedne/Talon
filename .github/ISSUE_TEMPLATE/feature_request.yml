@@ -13,8 +13,10 @@ body:
     attributes:
       label: Component
       options:
-        - talon-core (Rust runtime / asset loader)
+        - talon-server / Rust workspace (runtime, protocol, data, world, game, control)
         - talon-pipeline (Ruby asset compiler)
+        - talon-script (Ruby control client)
+        - talon-proto-lab (Node protocol test harness)
         - CI / release workflow
         - Documentation
         - Other

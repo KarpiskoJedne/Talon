@@ -12,12 +12,32 @@ updates:
           - "*"
 
   - package-ecosystem: bundler
-    directory: /talon-pipeline
+    directory: /ruby/talon-pipeline
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      ruby-dependencies:
+      ruby-pipeline-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: bundler
+    directory: /ruby/talon-script
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      ruby-script-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /node/talon-proto-lab
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      node-dependencies:
         patterns:
           - "*"
 

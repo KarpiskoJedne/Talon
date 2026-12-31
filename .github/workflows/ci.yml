@@ -42,14 +42,14 @@ jobs:
         run: cargo test --workspace --all-targets --locked
 
       - name: Build release binary
-        run: cargo build --release --locked -p talon-core
+        run: cargo build --release --locked -p talon-server
 
   pipeline:
     name: Asset pipeline checks
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: talon-pipeline
+        working-directory: ruby/talon-pipeline
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -61,12 +61,77 @@ jobs:
         with:
           ruby-version: '4.0'
           bundler-cache: true
-          working-directory: talon-pipeline
+          working-directory: ruby/talon-pipeline
 
       - name: Check Ruby syntax
         run: |
-          ruby -c compiler.rb
-          ruby -c test/compiler_test.rb
+          set -euo pipefail
+          find . -name '*.rb' -not -path './vendor/*' -print0 |
+            xargs -0 -n1 ruby -c >/dev/null
 
       - name: Run pipeline tests
-        run: bundle exec ruby test/compiler_test.rb
+        run: |
+          set -euo pipefail
+          for test_file in test/*_test.rb; do
+            bundle exec ruby "${test_file}"
+          done
+
+  script:
+    name: Control script checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ruby/talon-script
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+          working-directory: ruby/talon-script
+
+      - name: Check Ruby syntax
+        run: |
+          set -euo pipefail
+          find . -name '*.rb' -not -path './vendor/*' -print0 |
+            xargs -0 -n1 ruby -c >/dev/null
+
+      - name: Run script tests
+        run: |
+          set -euo pipefail
+          for test_file in test/*_test.rb; do
+            bundle exec ruby "${test_file}"
+          done
+
+  proto-lab:
+    name: Protocol lab checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node/talon-proto-lab
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: node/talon-proto-lab/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests
+        run: npm test

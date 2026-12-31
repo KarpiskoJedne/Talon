@@ -15,7 +15,9 @@
 - [ ] `cargo fmt --all -- --check`
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - [ ] `cargo test --workspace --all-targets --locked`
-- [ ] `cd talon-pipeline && bundle exec ruby test/compiler_test.rb` (if pipeline changed)
+- [ ] `cd ruby/talon-pipeline && for f in test/*_test.rb; do bundle exec ruby "$f"; done` (if pipeline changed)
+- [ ] `cd ruby/talon-script && for f in test/*_test.rb; do bundle exec ruby "$f"; done` (if control script changed)
+- [ ] `cd node/talon-proto-lab && npm test` (if proto-lab changed)
 
 ## Checklist
 
