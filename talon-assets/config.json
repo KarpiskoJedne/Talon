@@ -1,0 +1,5 @@
+{
+  "optimizer": "maximum",
+  "scaling": "multi-machine cluster",
+  "target_players_per_node": 2000
+}
