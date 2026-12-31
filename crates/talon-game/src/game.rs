@@ -134,6 +134,15 @@ impl Game {
         &mut self.world
     }
 
+    /// Generates the placeholder flat overworld around chunk `(0, 0)`.
+    pub fn generate_flat_world(&mut self, chunk_radius: i32) -> Result<usize, GameError> {
+        self.world.generate_flat(
+            chunk_radius,
+            &self.blocks,
+            crate::world::FLAT_OVERWORLD_LAYERS,
+        )
+    }
+
     pub fn module_state(&self) -> &ModuleState {
         self.modules.state()
     }

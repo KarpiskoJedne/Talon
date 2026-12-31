@@ -17,6 +17,8 @@ pub enum GameError {
     ModuleDisabled(String),
     #[error("mob module {0} is not present in this data pack")]
     UnknownMob(String),
+    #[error("block {0} is not present in this data pack")]
+    UnknownBlock(String),
     #[error("chunk error: {0}")]
     Chunk(#[from] ChunkError),
     #[error("world I/O error: {0}")]

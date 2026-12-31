@@ -15,4 +15,4 @@ pub mod world;
 pub use entity::{Entity, Vec3};
 pub use error::GameError;
 pub use game::{BlockTable, Game};
-pub use world::World;
+pub use world::{FlatLayer, World, FLAT_OVERWORLD_LAYERS};
