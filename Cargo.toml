@@ -1,0 +1,44 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license-file = "LICENSE"
+repository = "https://github.com/KarpiskoJedne/Talon"
+authors = ["Talon contributors"]
+publish = false
+
+[workspace.dependencies]
+talon-core = { path = "crates/talon-core" }
+talon-data = { path = "crates/talon-data" }
+talon-protocol = { path = "crates/talon-protocol" }
+talon-net = { path = "crates/talon-net" }
+talon-world = { path = "crates/talon-world" }
+talon-game = { path = "crates/talon-game" }
+talon-control = { path = "crates/talon-control" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+flate2 = "1"
+md-5 = "0.10"
+tokio = { version = "1.38", features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "io-util",
+  "time",
+  "sync",
+  "signal",
+] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
