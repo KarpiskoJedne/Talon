@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "name": "minimal-fixture",
+  "fixture": true,
+  "description": "Minimal offline fixture registry for tests and the v779 fixture. This is NOT full Minecraft registry data.",
+  "data_version": 5141,
+  "protocol_range": {
+    "min": 107,
+    "max": 4294967295
+  },
+  "blocks": {
+    "minecraft:air": 0,
+    "minecraft:stone": 1,
+    "minecraft:dirt": 2,
+    "minecraft:grass_block": 3,
+    "minecraft:oak_log": 4,
+    "minecraft:oak_wood": 5,
+    "minecraft:oak_leaves": 6
+  },
+  "entities": {
+    "minecraft:zombie": {
+      "id": 70,
+      "health": 20.0,
+      "attack_damage": 3.0,
+      "movement_speed": 0.23
+    },
+    "minecraft:player": {
+      "id": -1,
+      "health": 20.0,
+      "attack_damage": 1.0,
+      "movement_speed": 0.1
+    }
+  },
+  "mechanics": {
+    "gravity": 0.08,
+    "zombie_ai": "pathfind_direct",
+    "wood_decay": true
+  },
+  "modules": {
+    "mechanic:gravity": {
+      "kind": "mechanic",
+      "default_enabled": true,
+      "live_toggle": true,
+      "behavior": "partial",
+      "config_schema": {
+        "type": "object",
+        "properties": {
+          "multiplier": {
+            "type": "number",
+            "default": 0.08
+          }
+        }
+      }
+    }
+  }
+}
