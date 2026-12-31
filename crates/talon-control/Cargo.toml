@@ -1,0 +1,19 @@
+[package]
+name = "talon-control"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "Local control protocol and sidecar RPC for Talon"
+
+[dependencies]
+talon-core.workspace = true
+talon-data.workspace = true
+talon-game.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
