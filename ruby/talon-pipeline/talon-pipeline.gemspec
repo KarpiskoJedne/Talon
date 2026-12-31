@@ -33,6 +33,6 @@ Gem::Specification.new do |spec|
   spec.require_paths = ['lib']
 
   spec.add_dependency 'fileutils', '~> 1.7'
-  spec.add_dependency 'json', '~> 2.7'
+  spec.add_dependency 'json', '>= 2.7', '< 4.0'
   spec.add_dependency 'net-http', '~> 0.4'
 end
