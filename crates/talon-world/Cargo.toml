@@ -1,0 +1,13 @@
+[package]
+name = "talon-world"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "World storage, chunks, and Talon Native persistence"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
