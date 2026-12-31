@@ -1,0 +1,16 @@
+{
+  "name": "talon",
+  "description": "Talon Multi-Machine High-Performance Minecraft Engine Workspace",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "build": "cargo build --release --locked",
+    "run": "cargo run --release --locked -p talon-core",
+    "test": "npm run test:rust && npm run test:pipeline",
+    "test:rust": "cargo test --workspace --all-targets --locked",
+    "test:pipeline": "cd talon-pipeline && bundle exec ruby test/compiler_test.rb",
+    "lint": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "format": "cargo fmt --all",
+    "pipeline": "cd talon-pipeline && bundle exec ruby compiler.rb"
+  }
+}
