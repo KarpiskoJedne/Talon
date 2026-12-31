@@ -7,6 +7,7 @@ use talon_game::{Game, Player};
 use talon_protocol::codec::PacketReader;
 use crate::players::{PlayHub, PlayPacket};
 use tokio::sync::mpsc;
+enum PlayInput { Broadcast(PlayPacket), Read(NetResult<Packet>) }
 use talon_protocol::configuration::{self, ClientSettings};
 use talon_protocol::framing::{FrameCodec, Packet, DEFAULT_MAX_PACKET_SIZE};
 use talon_protocol::handshake::{Handshake, NextState, HANDSHAKE_PACKET_ID};
@@ -495,131 +496,137 @@ where
                         self.write_packet("play", packet.id, &packet.payload).await?;
                     }
                 }
-                result = timeout(wait, self.read_packet_inner("play")) => {
-                    match result {
-                        Err(_) => {
-                            if last_received.elapsed() >= self.config.read_timeout {
-                                return Err(NetError::Timeout);
+                result = timeout(wait, self.read_packet_inner("play")) => result,
+            };
+
+            match event {
+                PlayInput::Broadcast(packet) => self.write_packet("play", packet.id, &packet.payload).await?,
+                PlayInput::Read(result) => match result {
+                    Err(_) => {
+                        if last_received.elapsed() >= self.config.read_timeout {
+                            return Err(NetError::Timeout);
+                        }
+                    }
+                    Ok(Ok(packet)) => {
+                        last_received = Instant::now();
+                        match packet.id {
+                                play::PLAYER_POSITION_PACKET_ID => {
+                                    let movement = PlayerMove::decode_payload(&packet.payload, false)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        x = movement.x,
+                                        y = movement.y,
+                                        z = movement.z,
+                                        on_ground = movement.on_ground,
+                                        "Player position"
+                                    );
+                                }
+                                play::POSITION_LOOK_PACKET_ID => {
+                                    let movement = PlayerMove::decode_payload(&packet.payload, true)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        x = movement.x,
+                                        y = movement.y,
+                                        z = movement.z,
+                                        yaw = movement.yaw.unwrap_or(0.0),
+                                        pitch = movement.pitch.unwrap_or(0.0),
+                                        "Player position and look"
+                                    );
+                                }
+                                play::LOOK_PACKET_ID => {
+                                    let look = PlayerLook::decode_payload(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        yaw = look.yaw,
+                                        pitch = look.pitch,
+                                        "Player look"
+                                    );
+                                }
+                                play::FLYING_PACKET_ID => {
+                                    let on_ground = play::decode_flying(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        on_ground, "Player flying"
+                                    );
+                                }
+                                play::TELEPORT_CONFIRM_PACKET_ID => {
+                                    let confirmed = play::decode_teleport_confirm(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        teleport_id = confirmed,
+                                        "Player confirmed teleport"
+                                    );
+                                }
+                                play::PLAY_KEEP_ALIVE_PACKET_ID => {
+                                    let id = play::decode_keep_alive(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        keep_alive_id = id,
+                                        "Player keep-alive response"
+                                    );
+                                }
+                                play::PLAY_PONG_PACKET_ID => {
+                                    let id = play::decode_pong(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        ping_id = id,
+                                        "Player pong"
+                                    );
+                                }
+                                play::PLAY_CLIENT_SETTINGS_PACKET_ID => {
+                                    let settings = play::decode_play_settings(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        locale = %settings.locale,
+                                        view_distance = settings.view_distance,
+                                        "Player settings updated"
+                                    );
+                                }
+                                play::CHAT_MESSAGE_PACKET_ID => {
+                                    let chat = PlayChatMessage::decode_payload(&packet.payload)?;
+                                    info!(
+                                        connection_id = self.connection_id,
+                                        username,
+                                        message = %chat.message,
+                                        "Chat message"
+                                    );
+                                }
+                                play::CHAT_COMMAND_PACKET_ID => {
+                                    let command = PlayChatCommand::decode_payload(&packet.payload)?;
+                                    info!(
+                                        connection_id = self.connection_id,
+                                        username,
+                                        command = %command.command,
+                                        "Chat command"
+                                    );
+                                }
+                                play::CHUNK_BATCH_RECEIVED_PACKET_ID => {
+                                    let rate = play::decode_chunk_batch_received(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        chunks_per_tick = rate,
+                                        "Chunk batch received"
+                                    );
+                                }
+                                play::PLAY_HELD_ITEM_SLOT_PACKET_ID => {
+                                    let slot = play::decode_play_held_item_slot(&packet.payload)?;
+                                    debug!(connection_id = self.connection_id, slot, "Held item slot");
+                                }
+                                play::CONFIGURATION_ACKNOWLEDGED_PACKET_ID => {
+                                    play::decode_configuration_acknowledged(&packet.payload)?;
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        "Player acknowledged configuration"
+                                    );
+                                }
+                                other => {
+                                    debug!(
+                                        connection_id = self.connection_id,
+                                        packet_id = other,
+                                        "Ignoring unhandled play packet"
+                                    );
+                                }
                             }
-                        }
-                        Ok(Ok(packet)) => {
-                            last_received = Instant::now();
-                            // ... (rest of the match packet.id block)
-                        play::PLAYER_POSITION_PACKET_ID => {
-                            let movement = PlayerMove::decode_payload(&packet.payload, false)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                x = movement.x,
-                                y = movement.y,
-                                z = movement.z,
-                                on_ground = movement.on_ground,
-                                "Player position"
-                            );
-                        }
-                        play::POSITION_LOOK_PACKET_ID => {
-                            let movement = PlayerMove::decode_payload(&packet.payload, true)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                x = movement.x,
-                                y = movement.y,
-                                z = movement.z,
-                                yaw = movement.yaw.unwrap_or(0.0),
-                                pitch = movement.pitch.unwrap_or(0.0),
-                                "Player position and look"
-                            );
-                        }
-                        play::LOOK_PACKET_ID => {
-                            let look = PlayerLook::decode_payload(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                yaw = look.yaw,
-                                pitch = look.pitch,
-                                "Player look"
-                            );
-                        }
-                        play::FLYING_PACKET_ID => {
-                            let on_ground = play::decode_flying(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                on_ground, "Player flying"
-                            );
-                        }
-                        play::TELEPORT_CONFIRM_PACKET_ID => {
-                            let confirmed = play::decode_teleport_confirm(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                teleport_id = confirmed,
-                                "Player confirmed teleport"
-                            );
-                        }
-                        play::PLAY_KEEP_ALIVE_PACKET_ID => {
-                            let id = play::decode_keep_alive(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                keep_alive_id = id,
-                                "Player keep-alive response"
-                            );
-                        }
-                        play::PLAY_PONG_PACKET_ID => {
-                            let id = play::decode_pong(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                ping_id = id,
-                                "Player pong"
-                            );
-                        }
-                        play::PLAY_CLIENT_SETTINGS_PACKET_ID => {
-                            let settings = play::decode_play_settings(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                locale = %settings.locale,
-                                view_distance = settings.view_distance,
-                                "Player settings updated"
-                            );
-                        }
-                        play::CHAT_MESSAGE_PACKET_ID => {
-                            let chat = PlayChatMessage::decode_payload(&packet.payload)?;
-                            info!(
-                                connection_id = self.connection_id,
-                                username,
-                                message = %chat.message,
-                                "Chat message"
-                            );
-                        }
-                        play::CHAT_COMMAND_PACKET_ID => {
-                            let command = PlayChatCommand::decode_payload(&packet.payload)?;
-                            info!(
-                                connection_id = self.connection_id,
-                                username,
-                                command = %command.command,
-                                "Chat command"
-                            );
-                        }
-                        play::CHUNK_BATCH_RECEIVED_PACKET_ID => {
-                            let rate = play::decode_chunk_batch_received(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                chunks_per_tick = rate,
-                                "Chunk batch received"
-                            );
-                        }
-                        play::PLAY_HELD_ITEM_SLOT_PACKET_ID => {
-                            let slot = play::decode_play_held_item_slot(&packet.payload)?;
-                            debug!(connection_id = self.connection_id, slot, "Held item slot");
-                        }
-                        play::CONFIGURATION_ACKNOWLEDGED_PACKET_ID => {
-                            play::decode_configuration_acknowledged(&packet.payload)?;
-                            debug!(
-                                connection_id = self.connection_id,
-                                "Player acknowledged configuration"
-                            );
-                        }
-                        other => {
-                            debug!(
-                                connection_id = self.connection_id,
-                                packet_id = other,
-                                "Ignoring unhandled play packet"
-                            );
                         }
                     }
                 }

@@ -389,6 +389,7 @@ dependencies = [
  "serde_json",
  "talon-core",
  "talon-data",
+ "talon-game",
  "talon-protocol",
  "thiserror",
  "tokio",
