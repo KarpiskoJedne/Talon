@@ -16,6 +16,7 @@ function usage () {
     '  --username NAME       offline username for login (default TalonProbe)',
     '  --timeout MS          operation timeout',
     '  --wait-play           wait for configuration and PLAY entry on login',
+    '  --wait-chunks         wait for the initial chunk batch in PLAY (implies --wait-play)',
     '  --json                emit JSON (default)'
   ].join('\n')
 }
@@ -34,6 +35,7 @@ function parseArgs (argv) {
       case '--username': options.username = argv[++i]; break
       case '--timeout': options.timeoutMs = Number(argv[++i]); break
       case '--wait-play': options.waitForPlay = true; break
+      case '--wait-chunks': options.waitForChunks = true; break
       case '--json': break
       case '--help':
       case '-h': options.help = true; break

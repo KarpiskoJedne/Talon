@@ -44,6 +44,9 @@ node bin/talon-driver.js status --host 127.0.0.1 --port 25565 --protocol 765
 # Offline login probe; --wait-play waits for configuration and PLAY entry
 node bin/talon-driver.js login --host 127.0.0.1 --port 25565 --version 1.20.4 --username TalonProbe
 
+# Also wait for the initial chunk batch and verify the spawn chunk arrives
+node bin/talon-driver.js login --host 127.0.0.1 --port 25565 --version 1.20.4 --wait-chunks
+
 # Regenerate the Ruby pipeline's offline 1.20.4 registry fixture
 npm run export:registry
 

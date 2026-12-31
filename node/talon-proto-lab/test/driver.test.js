@@ -77,6 +77,25 @@ test('login probe reaches login success and optionally PLAY', async (t) => {
   assert.equal(play.reachedPlay, true, JSON.stringify(play))
 })
 
+test('login probe waits for an initial chunk batch when requested', async (t) => {
+  const stub = await startStubServer()
+  t.after(() => stub.close())
+
+  const result = await loginProbe({
+    host: stub.host,
+    port: stub.port,
+    version: '1.20.4',
+    username: 'TalonProbe',
+    waitForChunks: true,
+    timeoutMs: 800
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.classification, 'failed')
+  assert.equal(result.timedOut, true)
+  assert.match(result.error, /timed out after 800ms after receiving 0 chunks/)
+  assert.equal(result.chunks.received, 0)
+})
+
 test('login probe fails cleanly when nothing listens', async () => {
   const result = await loginProbe({
     host: '127.0.0.1',
