@@ -8,10 +8,13 @@
 #![forbid(unsafe_code)]
 
 pub mod codec;
+pub mod configuration;
 pub mod error;
 pub mod framing;
 pub mod handshake;
 pub mod login;
+pub mod nbt;
+pub mod play;
 pub mod status;
 pub mod varint;
 pub mod version;

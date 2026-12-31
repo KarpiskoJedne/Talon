@@ -10,6 +10,7 @@ description = "Minecraft Java Edition protocol primitives, framing, and version 
 
 [dependencies]
 talon-core.workspace = true
+talon-data.workspace = true
 flate2.workspace = true
 md-5.workspace = true
 serde.workspace = true

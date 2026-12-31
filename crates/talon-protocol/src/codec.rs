@@ -52,9 +52,18 @@ impl<'a> PacketReader<'a> {
         }
     }
 
+    pub fn read_i8(&mut self) -> ProtocolResult<i8> {
+        Ok(self.read_u8()? as i8)
+    }
+
     pub fn read_u16(&mut self) -> ProtocolResult<u16> {
         let bytes = self.read_exact(2)?;
         Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+    }
+
+    pub fn read_i32(&mut self) -> ProtocolResult<i32> {
+        let bytes = self.read_exact(4)?;
+        Ok(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
     pub fn read_i64(&mut self) -> ProtocolResult<i64> {
@@ -62,6 +71,18 @@ impl<'a> PacketReader<'a> {
         let mut array = [0u8; 8];
         array.copy_from_slice(bytes);
         Ok(i64::from_be_bytes(array))
+    }
+
+    pub fn read_f32(&mut self) -> ProtocolResult<f32> {
+        let bytes = self.read_exact(4)?;
+        Ok(f32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    }
+
+    pub fn read_f64(&mut self) -> ProtocolResult<f64> {
+        let bytes = self.read_exact(8)?;
+        let mut array = [0u8; 8];
+        array.copy_from_slice(bytes);
+        Ok(f64::from_be_bytes(array))
     }
 
     pub fn read_varint(&mut self) -> ProtocolResult<i32> {
@@ -145,11 +166,27 @@ impl PacketWriter {
         self.buffer.push(u8::from(value));
     }
 
+    pub fn write_i8(&mut self, value: i8) {
+        self.write_u8(value as u8);
+    }
+
     pub fn write_u16(&mut self, value: u16) {
         self.buffer.extend_from_slice(&value.to_be_bytes());
     }
 
+    pub fn write_i32(&mut self, value: i32) {
+        self.buffer.extend_from_slice(&value.to_be_bytes());
+    }
+
     pub fn write_i64(&mut self, value: i64) {
+        self.buffer.extend_from_slice(&value.to_be_bytes());
+    }
+
+    pub fn write_f32(&mut self, value: f32) {
+        self.buffer.extend_from_slice(&value.to_be_bytes());
+    }
+
+    pub fn write_f64(&mut self, value: f64) {
         self.buffer.extend_from_slice(&value.to_be_bytes());
     }
 

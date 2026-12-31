@@ -40,4 +40,8 @@ pub enum ProtocolError {
     Json(String),
     #[error("trailing bytes after packet: {0}")]
     TrailingBytes(usize),
+    #[error("invalid NBT: {0}")]
+    InvalidNbt(String),
+    #[error("invalid configuration packet: {0}")]
+    InvalidConfiguration(String),
 }

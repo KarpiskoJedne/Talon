@@ -8,6 +8,8 @@ pub const LOGIN_START_PACKET_ID: i32 = 0x00;
 pub const LOGIN_DISCONNECT_PACKET_ID: i32 = 0x00;
 pub const LOGIN_SUCCESS_PACKET_ID: i32 = 0x02;
 pub const SET_COMPRESSION_PACKET_ID: i32 = 0x03;
+/// Sent by 1.20.2+ clients after login success, before configuration state.
+pub const LOGIN_ACKNOWLEDGED_PACKET_ID: i32 = 0x03;
 
 const MAX_PLAYER_NAME_CHARS: usize = 16;
 
@@ -38,6 +40,12 @@ impl LoginStart {
         }
         Ok(Self { name })
     }
+}
+
+/// Validates the 1.20.2+ login acknowledged packet, which has an empty
+/// payload.
+pub fn decode_login_acknowledged(payload: &[u8]) -> ProtocolResult<()> {
+    PacketReader::new(payload).finish()
 }
 
 /// Encodes a login success payload. Packet ID is `0x02`.
