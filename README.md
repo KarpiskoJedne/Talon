@@ -9,11 +9,12 @@ protocol test harness.
 
 > **Project status:** early development. The repository currently provides
 > bounded Minecraft framing, handshake/status/login state handling for protocol
-> 1.9+, a 1.20.4 (protocol 765) configuration and minimal play join with network
-> registry codecs, versioned `.talon` data packs, a headless world/game core with
-> native chunk storage, and a local Unix-socket control protocol. Play packet
-> handling for other protocol versions, world chunk streaming, full gameplay
-> simulation, and multi-machine coordination are not implemented yet.
+> 1.9+, a 1.20.4 (protocol 765) configuration and play join with network
+> registry codecs and an initial chunk batch for a placeholder flat overworld,
+> versioned `.talon` data packs, a headless world/game core with native chunk
+> storage, and a local Unix-socket control protocol. Play packet handling for
+> other protocol versions, dynamic chunk streaming or block updates, full
+> gameplay simulation, and multi-machine coordination are not implemented yet.
 
 ## Workspace layout
 
@@ -21,12 +22,12 @@ protocol test harness.
 | --- | --- |
 | `crates/talon-core/` | Shared IDs, protocol-number boundaries, module contracts, and configuration primitives |
 | `crates/talon-data/` | Parser and registry access for v1 (`TALN`), v2 (`TAL2`), and v3 (`TAL3`) `.talon` data packs |
-| `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, 1.20.4 configuration/play packets, and version eras |
-| `crates/talon-net/` | Tokio TCP listener and per-connection session state for status, offline login, and the 1.20.4 configuration/play join |
+| `crates/talon-protocol/` | Minecraft Java protocol primitives, varints, framing/compression, handshake, status, login, 1.20.4 configuration/play packets, chunk encoding, and version eras |
+| `crates/talon-net/` | Tokio TCP listener and per-connection session state for status, offline login, and the 1.20.4 configuration/play join with initial chunk batches |
 | `crates/talon-world/` | Paletted chunk columns and checksummed, atomic Talon Native world storage |
-| `crates/talon-game/` | Headless game runtime, module manager wiring, world blocks, entities, and deterministic ticks |
+| `crates/talon-game/` | Headless game runtime, module manager wiring, world blocks, placeholder flat world generation, entities, and deterministic ticks |
 | `crates/talon-control/` | Unix-socket NDJSON control protocol v1 server |
-| `crates/talon-server/` | `talon` server binary: loads the embedded 1.20.4 v3 data pack, starts TCP and optional control sockets |
+| `crates/talon-server/` | `talon` server binary: loads the embedded 1.20.4 v3 data pack, generates and encodes the placeholder flat overworld, starts TCP and optional control sockets |
 | `ruby/talon-pipeline/` | Offline-capable Ruby asset sync, `.talon` pack build, and validation pipeline |
 | `ruby/talon-script/` | Ruby control-plane client and CLI for the local control socket |
 | `node/talon-proto-lab/` | Node.js protocol driver, transparent framing tap, and oracle harness used for protocol tests |
@@ -41,10 +42,13 @@ protocol test harness.
   negotiation, and offline-mode login success across protocol boundaries from
   1.9 (107) onward. With join data configured (as in the `talon` binary for
   1.20.4 / 765), accepted logins continue through the configuration state —
-  feature flags, registry codec, tags, and finish configuration — into a minimal
-  play join with login, spawn position, view/time, teleport, and keep-alives.
-  Other protocols are rejected in login with an explicit message. World chunks,
-  entities, and gameplay packets are not sent yet.
+  feature flags, registry codec, tags, and finish configuration — into a play
+  join with login, spawn position, view/time, teleport, keep-alives, and an
+  initial `chunk_batch` of `map_chunk` payloads for the 289-chunk placeholder
+  flat overworld around spawn (radius 8) with heightmaps, plains biome, and
+  direct sky light. Other protocols are rejected in login with an explicit
+  message. Entities, dynamic chunk updates, block updates, and other gameplay
+  packets are not implemented yet.
 - **Versioned data packs** — v1, v2, and v3 `.talon` loaders, generated module
   descriptors, network registry codecs in v3, and a Ruby pipeline with `sync`,
   `build`, `check`, and `compile` commands. The checked-in `v765.talon` v3
@@ -54,11 +58,12 @@ protocol test harness.
 - **World storage** — in-memory paletted chunk columns plus per-chunk atomic
   records with CRC32 validation and a world manifest.
 - **Headless game core** — module defaults/overrides, dependency/conflict
-  checks, world block edits, entity spawning, and a small gravity/mob-movement
-  tick.
+  checks, world block edits, a placeholder flat overworld generator, entity
+  spawning, and a small gravity/mob-movement tick.
 - **Local control protocol v1** — request/response `hello`, atomic module
   `apply`, event `subscribe`, and server-pushed events over a Unix socket.
-- **Protocol test harness** — Node.js status/login probes, version resolution
+- **Protocol test harness** — Node.js status/login probes (including
+  `--wait-chunks` verification of the spawn chunk batch), version resolution
   with explicit driver-gap reporting, and a transparent packet tap.
 
 ## Requirements

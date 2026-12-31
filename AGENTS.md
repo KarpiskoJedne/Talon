@@ -8,11 +8,12 @@ Talon is a source-available Minecraft engine workspace targeting low-overhead,
 multi-machine server operation. It is in early development and is organized as
 a Rust workspace with Ruby asset/control tooling and a Node.js protocol test
 harness. The current runtime implements handshake/status/login protocol
-handling, the 1.20.4 (765) configuration state and minimal play join with
-network registry codecs, versioned `.talon` data-pack loading, a headless
-world/game core, and a local control protocol. Play packet handling for other
-protocol versions, world chunk streaming, full world simulation, and
-multi-machine coordination are not implemented yet.
+handling, the 1.20.4 (765) configuration state and play join with network
+registry codecs and an initial chunk batch for a placeholder flat overworld,
+versioned `.talon` data-pack loading, a headless world/game core, and a local
+control protocol. Play packet handling for other protocol versions, dynamic
+chunk streaming or block updates, full world simulation, and multi-machine
+coordination are not implemented yet.
 
 ### Layout
 
@@ -23,18 +24,20 @@ multi-machine coordination are not implemented yet.
   packs under `assets/`.
 - `crates/talon-protocol/` — varints, packet framing/compression, primitive
   codec, handshake/status/login packets, 1.20.4 configuration/play packet
-  codecs and anonymous NBT registry codec assembly, and protocol
-  era/capability helpers.
+  codecs, overworld chunk paletted-container/heightmap/light encoding,
+  anonymous NBT registry codec assembly, and protocol era/capability helpers.
 - `crates/talon-net/` — Tokio TCP listener, connection limits, timeouts, and
   session state for status, offline login, and the 1.20.4
-  login-acknowledged → configuration → play join flow with keep-alives.
+  login-acknowledged → configuration → play join flow with keep-alives and the
+  initial chunk batch (`ChunkSource`).
 - `crates/talon-world/` — paletted chunk columns and checksummed, atomic
   per-chunk Talon Native world storage.
-- `crates/talon-game/` — headless `Game`, world blocks/entities, module
-  integration, and deterministic tick behavior.
+- `crates/talon-game/` — headless `Game`, world blocks/entities, placeholder
+  flat world generation, module integration, and deterministic tick behavior.
 - `crates/talon-control/` — Unix-socket NDJSON control protocol v1 server.
 - `crates/talon-server/` — `talon` binary entrypoint (loads the embedded v765
-  v3 registry pack or `TALON_ASSET_PATH`, assembles join registry codec, starts
+  v3 registry pack or `TALON_ASSET_PATH`, assembles join registry codec,
+  generates and encodes the placeholder flat overworld around spawn, starts
   TCP and optional control sockets). Runtime play currently requires protocol
   765 and a v3 pack with registries; other packs/protocols fail explicitly at
   startup.
@@ -42,8 +45,9 @@ multi-machine coordination are not implemented yet.
   decoder, registry export fixtures, and offline Minitest suite.
 - `ruby/talon-script/` — Ruby control protocol client, CLI, config parser, and
   offline Minitest suite.
-- `node/talon-proto-lab/` — Node.js protocol driver, framing tap, version
-  resolver, registry fixture export script, and tests.
+- `node/talon-proto-lab/` — Node.js protocol driver (status/login and
+  `--wait-chunks` spawn chunk verification), framing tap, version resolver,
+  registry fixture export script, and tests.
 - `spec/data-format/talon-v2.md` — `.talon` v2 binary format.
 - `spec/data-format/talon-v3.md` — `.talon` v3 binary format (registry codec
   section).
