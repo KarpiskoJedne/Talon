@@ -1,0 +1,71 @@
+SOURCE-AVAILABLE LICENSE
+Version 1.0
+
+Copyright (c) 2026 KarpsikoJedne
+
+“Software” means the source code and other materials in this
+repository that are expressly offered under this License.
+
+1. Permission to use and modify
+
+The copyright holder grants you a worldwide, non-exclusive,
+no-charge license to use, run, study, and modify the Software,
+subject to the terms below.
+
+2. Forks and attribution
+
+You may create and share modified versions (“Forks”) only if you:
+
+(a) retain all copyright, license, and attribution notices;
+(b) identify your version clearly as modified and unofficial;
+(c) include a notice stating that the original project is
+    “Talon”, maintained by Talon; and
+(d) do not use the original project’s name, logo, or branding
+    in a way that suggests your Fork is official or endorsed.
+
+3. Permitted server operation
+
+You may use the Software, including a modified version, to operate
+game servers and offer server access or server-hosting services,
+including for payment.
+
+This permission does not allow you to sell, license, or distribute
+the Software or a Fork as a standalone game engine or development
+product, or to present it as software created by you.
+
+4. Competition restriction
+
+You may not use, modify, or distribute the Software or a Fork to
+create, market, or operate a game engine whose primary purpose is
+to compete with Talon.
+
+For clarity, operating a game server using the Software is permitted
+under Section 3. Whether a product competes with Talon
+depends on its purpose, features, and marketing.
+
+5. Restrictions on redistribution
+
+You may redistribute the Software or a Fork only under this License,
+with a copy of this License and all required notices included.
+You may not remove or weaken the restrictions in this License.
+
+6. Other rights
+
+This License does not grant rights to the project’s trademarks,
+logos, or other branding, except for the limited identification
+permitted in Section 2.
+
+7. Termination
+
+If you materially violate this License, your permissions under it
+terminate. They may be reinstated if the violation is cured within
+30 days after you receive written notice from the copyright holder.
+
+8. Disclaimer
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
+NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE
+COPYRIGHT HOLDER SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
