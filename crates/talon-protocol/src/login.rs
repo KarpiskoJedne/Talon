@@ -65,6 +65,69 @@ pub fn encode_login_success(protocol: ProtocolVersion, uuid: &[u8; 16], username
     writer.into_vec()
 }
 
+/// Decoded login success payload. The UUID is normalized to raw bytes
+/// regardless of the protocol that encoded it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginSuccess {
+    pub uuid: [u8; 16],
+    pub username: String,
+    pub property_count: i32,
+}
+
+/// Parses a login success payload. Protocols before 735 encode the
+/// UUID as a string; from 735 it is raw uuid bytes; protocols from
+/// 759 also carry a property count varint.
+pub fn decode_login_success(
+    protocol: ProtocolVersion,
+    payload: &[u8],
+) -> ProtocolResult<LoginSuccess> {
+    let mut reader = PacketReader::new(payload);
+    let (uuid, username) = if protocol.get() < 735 {
+        let uuid_string = reader.read_string(36)?;
+        let username = reader.read_string(MAX_PLAYER_NAME_CHARS * 4)?;
+        (uuid_string_to_bytes(&uuid_string)?, username)
+    } else {
+        let uuid = reader.read_uuid()?;
+        let username = reader.read_string(MAX_PLAYER_NAME_CHARS * 4)?;
+        (uuid, username)
+    };
+    let property_count = if protocol.get() >= 759 {
+        reader.read_varint()?
+    } else {
+        0
+    };
+    reader.finish()?;
+    Ok(LoginSuccess {
+        uuid,
+        username,
+        property_count,
+    })
+}
+
+fn uuid_string_to_bytes(value: &str) -> ProtocolResult<[u8; 16]> {
+    let cleaned: String = value
+        .chars()
+        .filter(|character| *character != '-')
+        .collect();
+    if cleaned.len() != 32
+        || !cleaned
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return Err(ProtocolError::InvalidUuidString(value.to_string()));
+    }
+    let mut bytes = [0u8; 16];
+    for (index, character) in cleaned.chars().enumerate() {
+        let digit = character.to_digit(16).expect("hex digit checked above");
+        if index % 2 == 0 {
+            bytes[index / 2] = (digit << 4) as u8;
+        } else {
+            bytes[index / 2] |= digit as u8;
+        }
+    }
+    Ok(bytes)
+}
+
 /// Encodes a set-compression payload. Packet ID is `0x03`.
 pub fn encode_set_compression(threshold: i32) -> Vec<u8> {
     let mut writer = PacketWriter::new();
@@ -152,6 +215,28 @@ mod tests {
         assert_eq!(reader.read_string(64).expect("username"), "Steve");
         assert_eq!(reader.read_varint().expect("properties"), 0);
         reader.finish().expect("no trailing");
+    }
+
+    #[test]
+    fn decode_login_success_handles_uuid_string_and_binary() {
+        let uuid = offline_uuid("Steve");
+        for (protocol_value, expected_properties) in [(578, 0), (751, 0), (759, 0)] {
+            let payload = encode_login_success(protocol(protocol_value), &uuid, "Steve");
+            let success = decode_login_success(protocol(protocol_value), &payload)
+                .expect("decode login success");
+            assert_eq!(success.uuid, uuid);
+            assert_eq!(success.username, "Steve");
+            assert_eq!(success.property_count, expected_properties);
+        }
+    }
+
+    #[test]
+    fn decode_login_success_rejects_invalid_uuid_string() {
+        let mut writer = PacketWriter::new();
+        writer.write_string("not-a-uuid");
+        writer.write_string("Steve");
+        let payload = writer.as_slice().to_vec();
+        assert!(decode_login_success(protocol(578), &payload).is_err());
     }
 
     #[test]

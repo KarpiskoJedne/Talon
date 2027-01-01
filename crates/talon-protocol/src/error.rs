@@ -26,6 +26,8 @@ pub enum ProtocolError {
     InvalidNextState(i32),
     #[error("invalid player name: {0}")]
     InvalidPlayerName(String),
+    #[error("invalid uuid string: {0}")]
+    InvalidUuidString(String),
     #[error("invalid login success format for protocol {0}")]
     InvalidLoginSuccessFormat(u32),
     #[error("unsupported protocol: {0}")]
