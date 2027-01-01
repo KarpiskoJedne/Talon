@@ -87,15 +87,20 @@ into the pack. Required file categories (every file = every module):
 
 ### 3.3 Optimize (copy + optimize)
 
-- [ ] Block palette optimization per version (BlockTable keeps
-  world-local IDs; packs supply `name → protocol_id`).
+- [x] Block palette optimization per version (BlockTable keeps
+  world-local IDs; packs supply `name → protocol_id`). `BlockTable`
+  maps world-local state IDs to the pack's protocol IDs
+  (`world_local_block_ids_stay_decoupled_from_protocol_ids` test).
 - [ ] Registry codec assembly per version (6 registries for 765;
   per-version registry data for older/newer versions).
 - [x] Mechanics selection: only default-enabled mechanics are
   included; explicit opt-out per version (a module disabled via
   `module_overrides` is excluded from the pack's modules).
-- [ ] Mobs: copy every mob definition; keep only the ones the version's
-  protocol supports.
+- [x] Mobs: copy every mob definition; keep only the ones the version's
+  protocol supports. Pack building (`Builder.pack_hash`) now keeps a
+  module (and the registry data entry it describes) only when the
+  module's protocol range contains the pack's protocol, and drops
+  opt-out modules together with their data entries.
 
 ### 3.4 Ruby definitions (source of truth)
 

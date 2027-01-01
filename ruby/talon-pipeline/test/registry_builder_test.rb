@@ -46,6 +46,52 @@ class RegistryBuilderTest < Minitest::Test
     ids = pack['modules'].map { |mod| mod['id'] }
     refute_includes ids, 'mechanic:gravity'
     assert_includes ids, 'mechanic:wood_decay'
+    # The opt-out module's data entry is dropped as well, so data and
+    # module descriptors stay in sync.
+    refute_includes pack['mechanics'].keys, 'gravity'
+    assert_equal %w[wood_decay zombie_ai].sort, pack['mechanics'].keys.sort
+  end
+
+  def test_pack_hash_keeps_only_modules_supported_by_pack_protocol
+    registry = TalonPipeline::RegistrySource.from_hash(
+      {
+        'name' => 'range',
+        'protocol_range' => { 'min' => 500, 'max' => 600 },
+        'blocks' => { 'minecraft:stone' => 1 },
+        'entities' => { 'minecraft:zombie' => { 'id' => 10 } },
+        'mechanics' => { 'gravity' => 0.08 },
+        'modules' => {
+          'mob:zombie' => { 'min_protocol' => 700, 'max_protocol' => 779 }
+        }
+      },
+      fixture: false
+    )
+    pack = TalonPipeline::Builder.pack_hash(
+      registry_source: registry,
+      protocol: 765,
+      release_version: '1.20.4',
+      data_version: 0
+    )
+    # The default range (500..600) does not contain protocol 765, so
+    # blocks and mechanics are dropped; the zombie module (700..779)
+    # does contain it.
+    assert_equal({}, pack['blocks'])
+    assert_equal ['minecraft:zombie'], pack['entities'].keys
+    assert_equal({}, pack['mechanics'])
+    assert_equal ['mob:zombie'], pack['modules'].map { |mod| mod['id'] }
+    assert_equal 765, pack['protocol']
+
+    # With a protocol inside the default range, blocks and mechanics are
+    # kept but the zombie module (700..779) is still out of range.
+    pack = TalonPipeline::Builder.pack_hash(
+      registry_source: registry,
+      protocol: 600,
+      release_version: '1.9',
+      data_version: 0
+    )
+    assert_equal ['minecraft:stone'], pack['blocks'].keys
+    assert_equal({}, pack['entities'])
+    assert_equal ['block:stone', 'mechanic:gravity'], pack['modules'].map { |mod| mod['id'] }
   end
 
   def test_registry_source_rejects_invalid_registries

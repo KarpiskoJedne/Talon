@@ -21,18 +21,25 @@ module TalonPipeline
 
     class << self
       def pack_hash(registry_source:, protocol:, release_version:, data_version:, descriptors: nil)
+        protocol = Integer(protocol)
         descriptors ||= DescriptorBuilder.build(
-        registry_source,
-        module_overrides: registry_source.respond_to?(:module_overrides) ? registry_source.module_overrides : {}
-      )
+          registry_source,
+          module_overrides: registry_source.respond_to?(:module_overrides) ? registry_source.module_overrides : {}
+        )
+        # A pack for a given protocol only carries the modules (and the
+        # registry data entries they describe) that the version's
+        # protocol supports.
+        included = enabled_descriptors(descriptors, protocol)
+        included_ids = included.map { |mod| mod['id'] }
+        known_ids = Array(descriptors).map { |mod| mod['id'] }
         pack = {
-          'protocol' => Integer(protocol),
+          'protocol' => protocol,
           'release_version' => release_version.to_s,
           'data_version' => Integer(data_version || 0),
-          'blocks' => registry_source.blocks,
-          'entities' => registry_source.entities,
-          'mechanics' => registry_source.mechanics,
-          'modules' => enabled_descriptors(descriptors)
+          'blocks' => supported_data_entries(registry_source.blocks, 'block', included_ids, known_ids),
+          'entities' => supported_data_entries(registry_source.entities, 'mob', included_ids, known_ids),
+          'mechanics' => supported_data_entries(registry_source.mechanics, 'mechanic', included_ids, known_ids),
+          'modules' => included
         }
         pack['registries'] = registry_source.registries unless registry_source.registries.empty?
         pack
@@ -41,8 +48,31 @@ module TalonPipeline
       # Only default-enabled modules are included in a pack; a module
       # explicitly disabled via module_overrides (or a registry with
       # default_enabled: false) is opt-out and is excluded.
-      def enabled_descriptors(descriptors)
-        Array(descriptors).select { |mod| mod['default_enabled'] != false }
+      # When a protocol is given, a module is also kept only when its
+      # protocol range contains the protocol.
+      def enabled_descriptors(descriptors, protocol = nil)
+        Array(descriptors).select do |mod|
+          next false if mod['default_enabled'] == false
+          next false if protocol && !supports_protocol?(mod, protocol)
+          true
+        end
+      end
+
+      def supports_protocol?(mod, protocol)
+        min = mod['min_protocol'] || TalonPipeline::DEFAULT_MIN_PROTOCOL
+        max = mod['max_protocol'] || TalonPipeline::DEFAULT_MAX_PROTOCOL
+        protocol >= min && protocol <= max
+      end
+
+      # Keep only the registry data entries whose module id is in the
+      # included set, so data and module descriptors stay in sync.
+      # Entries without any descriptor are kept so coverage checks can
+      # report the missing module.
+      def supported_data_entries(data, prefix, included_ids, known_ids)
+        data.select do |name, _value|
+          id = "#{prefix}:#{TalonPipeline.unqualified_name(name)}"
+          included_ids.include?(id) || !known_ids.include?(id)
+        end
       end
     end
 

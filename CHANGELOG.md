@@ -85,6 +85,11 @@ and this project adheres to
 
 ### Changed
 
+- `TalonPipeline::Builder.pack_hash`: a pack for a given protocol now
+  keeps a module (and the registry data entry it describes) only when
+  the module's protocol range contains the pack's protocol, and drops
+  opt-out modules together with their data entries, so data and module
+  descriptors stay in sync.
 - Ran `cargo fmt --all` across the workspace (also normalizes long lines in
   `crates/talon-game/src/game.rs`).
 
