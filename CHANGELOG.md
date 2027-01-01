@@ -30,6 +30,11 @@ and this project adheres to
   (`vanilla:<path>`). Note: 26.1.4 does not exist in the Mojang version
   manifest; the latest 26.1.x release is 26.1.2 (protocol 775), and all
   8,283 of its data files are copied.
+- Ruby `VanillaFiles` loader (`ruby/talon-pipeline`): loads a
+  `vanilla_files.json` manifest, validates every recorded file's size
+  and sha256 against disk, and exposes each file as a module id
+  (`vanilla:<path>`). The checked-in 26.1.2 manifest (8,283 files)
+  is validated by tests.
 
 ### Fixed
 
