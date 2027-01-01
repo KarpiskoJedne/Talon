@@ -21,7 +21,10 @@ module TalonPipeline
 
     class << self
       def pack_hash(registry_source:, protocol:, release_version:, data_version:, descriptors: nil)
-        descriptors ||= DescriptorBuilder.build(registry_source)
+        descriptors ||= DescriptorBuilder.build(
+        registry_source,
+        module_overrides: registry_source.respond_to?(:module_overrides) ? registry_source.module_overrides : {}
+      )
         pack = {
           'protocol' => Integer(protocol),
           'release_version' => release_version.to_s,
@@ -159,7 +162,8 @@ module TalonPipeline
     end
 
     def build_pack_hash(protocol:, release_version:, data_version:)
-      descriptors = @descriptor_builder.build(@registry)
+      overrides = @registry.respond_to?(:module_overrides) ? @registry.module_overrides : {}
+      descriptors = @descriptor_builder.build(@registry, module_overrides: overrides)
       self.class.pack_hash(
         registry_source: @registry,
         protocol: protocol,

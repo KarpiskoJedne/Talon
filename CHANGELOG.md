@@ -18,6 +18,10 @@ and this project adheres to
   `data/protocol/packets/manifest.json`).
 - `talon-protocol::protocol_tables`: embedded loader for those tables with
   a `lookup_packet_name(protocol, state, direction, id)` API and tests.
+- Ruby module enable/disable configuration: registry sources accept a
+  `module_overrides` object (id → true/false), and `DescriptorBuilder`
+  applies it to generated module descriptors (unknown ids and
+  non-boolean values raise).
 
 ### Fixed
 

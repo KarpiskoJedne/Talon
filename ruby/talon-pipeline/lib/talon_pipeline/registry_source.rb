@@ -9,7 +9,7 @@ module TalonPipeline
   class RegistrySource
     attr_reader :name, :description, :fixture, :blocks, :entities, :mechanics,
                 :modules, :registries, :min_protocol, :max_protocol, :data_version,
-                :path, :sha256
+                :path, :sha256, :module_overrides
 
     class << self
       def from_file(path, fixture: nil)
@@ -53,6 +53,7 @@ module TalonPipeline
       @entities = normalize_entities(data['entities'] || {})
       @mechanics = normalize_mechanics(data['mechanics'] || {})
       @modules = normalize_modules(data['modules'] || {})
+      @module_overrides = normalize_module_overrides(data['module_overrides'])
       @registries = normalize_registries(data['registries'])
       range = data['protocol_range']
       if range.nil? && (data.key?('min_protocol') || data.key?('max_protocol'))
@@ -173,6 +174,20 @@ module TalonPipeline
         raise RegistryError, "duplicate module definition #{id}" if result.key?(id)
 
         result[id] = attrs
+      end
+    end
+
+    def normalize_module_overrides(raw)
+      return {} if raw.nil?
+      raise RegistryError, 'module overrides must be an object' unless raw.is_a?(Hash)
+
+      raw.each_with_object({}) do |(id, enabled), result|
+        id = id.to_s
+        TalonPipeline.validate_module_id!(id)
+        unless [true, false].include?(enabled)
+          raise RegistryError, "module #{id} override must be true or false"
+        end
+        result[id] = enabled
       end
     end
 

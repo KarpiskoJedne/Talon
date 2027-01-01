@@ -3,7 +3,7 @@
 require_relative 'test_helper'
 
 class EmptyDescriptorBuilder
-  def self.build(_registry)
+  def self.build(_registry, _options = {})
     []
   end
 end

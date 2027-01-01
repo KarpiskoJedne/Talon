@@ -18,7 +18,7 @@ module TalonPipeline
 
     module_function
 
-    def build(registry)
+    def build(registry, module_overrides: {})
       descriptors = {}
 
       registry.blocks.each do |name, _id|
@@ -58,7 +58,21 @@ module TalonPipeline
         descriptors[id] = merge_explicit(descriptors[id], id, attrs, registry)
       end
 
+      apply_module_overrides!(descriptors, module_overrides)
       descriptors.values.sort_by { |descriptor| descriptor['id'] }
+    end
+
+    def apply_module_overrides!(descriptors, module_overrides)
+      module_overrides.each do |id, enabled|
+        descriptor = descriptors[id]
+        raise RegistryError, "module override references unknown module #{id}" unless descriptor
+
+        unless [true, false].include?(enabled)
+          raise RegistryError, "module #{id} override must be true or false"
+        end
+
+        descriptor['default_enabled'] = enabled
+      end
     end
 
     def default_descriptor(id:, kind:, display_name:, registry:, native_component:)
