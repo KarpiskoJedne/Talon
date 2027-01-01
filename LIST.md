@@ -27,15 +27,19 @@ Legend: `[x]` done, `[ ]` open.
 
 ## 2. Protocol layer (Rust: `crates/talon-protocol`)
 
-- [ ] Per-version packet ID tables (clientbound + serverbound) for
-  handshake, status, login, configuration, and play, for every protocol
-  number in the range. Export from the pinned `minecraft-data` via a new
-  `node/talon-proto-lab/scripts/export-protocol-tables.js` (pattern:
-  `scripts/export-1-20-4-registry.js`); commit the result under
-  `data/protocol/packets/<protocol>.json` with a provenance header.
-- [ ] Load the tables at runtime (`crates/talon-protocol/src/tables.rs`
-  via `include_str!`, keyed by protocol; era fallback for releases
-  without a table).
+- [x] Per-version packet ID tables (clientbound + serverbound) for
+  handshake, status, login, and play (configuration has no packet ID
+  table of its own), for every protocol number in the range. Export
+  from the pinned `minecraft-data` via
+  `node/talon-proto-lab/scripts/export-protocol-tables.js`; commit the
+  result under `data/protocol/packets/<protocol>.json` with a
+  provenance header. Protocols 107–775 are exported; 776–779 are
+  recorded as missing (no offline data).
+- [x] Load the tables at runtime
+  (`crates/talon-protocol/src/protocol_tables.rs` via
+  `include_str!`, keyed by protocol; era fallback for releases
+  without a table). Exposed as
+  `lookup_packet_name(protocol, state, direction, id)`.
 - [ ] Report unknown packet IDs as explicit `driver_gap` (proto-lab
   convention), never silent ignore.
 - [ ] Era adapter hooks for login success (uuid string vs binary,
@@ -52,6 +56,10 @@ Legend: `[x]` done, `[ ]` open.
 - [ ] Offline fixture mode for every version (no network in tests).
 
 ### 3.2 Copy every vanilla file (per version)
+
+Partial progress: the 26.1.x line is exported as modules (output under
+`data/vanilla/26.1.2/`). Note that 26.1.4 does not exist in the Mojang
+version manifest; the latest 26.1.x release is 26.1.2 (protocol 775).
 
 For each version in the range, enumerate **every file** under the
 version's vanilla data directory (data/<namespace>/<path>) and copy it

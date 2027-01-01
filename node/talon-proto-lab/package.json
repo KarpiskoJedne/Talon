@@ -12,8 +12,9 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint": "node --check src/*.js bin/*.js test/*.test.js scripts/*.js",
-    "export:registry": "node scripts/export-1-20-4-registry.js"
+    "lint": "node --check src/*.js bin/*.js test/*.test.js scripts/*.js scripts/lib/*.js",
+    "export:registry": "node scripts/export-1-20-4-registry.js",
+    "export:vanilla": "node scripts/export-vanilla-files.js"
   },
   "engines": {
     "node": ">=20"

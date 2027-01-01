@@ -19,9 +19,12 @@ Mineflayer and Wireshark are not required to test Talon:
   byte unchanged while decoding VarInt framing, compression, handshake
   protocol/state transitions, and packet names from `minecraft-data`. Each TCP
   connection gets its own parser and no state is shared between clients.
-- Official vanilla client/server jars remain operator-supplied and are never
-  downloaded or redistributed by these tools. Raw captures use optional
-  `tcpdump`; Wireshark is only an optional viewer for a human operator.
+- The protocol driver, tap, and offline tests never download anything.
+  The separate vanilla file export (`node scripts/export-vanilla-files.js`)
+  can fetch a version's client jar from piston-meta when `--version` is
+  given; `--jar <path>` reads a local jar instead.
+  Raw captures use optional `tcpdump`; Wireshark is only an optional viewer
+  for a human operator.
 
 `talon-driver` supports whatever recessed versions `minecraft-protocol@1.68.0`
 supports (through 26.1 / protocol 775 at the time of writing). Newer stable
@@ -49,6 +52,12 @@ node bin/talon-driver.js login --host 127.0.0.1 --port 25565 --version 1.20.4 --
 
 # Regenerate the Ruby pipeline's offline 1.20.4 registry fixture
 npm run export:registry
+
+# Export the vanilla data files of a version (downloads the client jar)
+node scripts/export-vanilla-files.js --version 26.1.2
+
+# Or use a local client jar
+node scripts/export-vanilla-files.js --version 26.1.2 --jar client.jar --output <dir>
 
 # Transparent tap from 127.0.0.1:25566 to 127.0.0.1:25565
 node bin/talon-tap.js --listen-port 25566 --target-port 25565 --log /tmp/talon-packets.jsonl

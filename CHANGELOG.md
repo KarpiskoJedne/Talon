@@ -22,6 +22,14 @@ and this project adheres to
   `module_overrides` object (id → true/false), and `DescriptorBuilder`
   applies it to generated module descriptors (unknown ids and
   non-boolean values raise).
+- Vanilla file copy as modules for the 26.1.x line: `node/talon-proto-lab/scripts/export-vanilla-files.js`
+  (with a dependency-free ZIP reader in `scripts/lib/zip.js`) copies
+  every file under a version's vanilla `data/` directory from its client
+  jar into `data/vanilla/26.1.2/`; `vanilla_files.json` records each
+  file (path, size, sha256) and exposes each file as a module
+  (`vanilla:<path>`). Note: 26.1.4 does not exist in the Mojang version
+  manifest; the latest 26.1.x release is 26.1.2 (protocol 775), and all
+  8,283 of its data files are copied.
 
 ### Fixed
 
