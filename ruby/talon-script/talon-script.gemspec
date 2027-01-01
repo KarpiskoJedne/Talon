@@ -24,5 +24,5 @@ Gem::Specification.new do |spec|
   spec.executables = ['talon-script']
   spec.require_paths = ['lib']
 
-  spec.add_dependency 'json', '~> 2.7'
+  spec.add_dependency 'json', '>= 2.7', '< 4.0'
 end
