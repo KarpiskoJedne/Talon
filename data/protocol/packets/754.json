@@ -33,6 +33,7 @@
         "2": "login_plugin_response"
       }
     },
+    "configuration": {},
     "play": {
       "toClient": {
         "0": "spawn_entity",

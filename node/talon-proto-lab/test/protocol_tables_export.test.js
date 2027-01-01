@@ -45,5 +45,21 @@ test('checked-in packet tables cover every protocol available in minecraft-data'
     assert.equal(data.version, entry.version)
     assert.ok(data.states.play, `protocol ${entry.protocol} is missing play state`)
   }
-  assert.deepEqual(manifest.missing.map((entry) => entry.protocol).sort((a, b) => a - b), [776, 777, 778, 779])
+  assert.deepEqual(manifest.missing, [])
+})
+
+test('every exported protocol table includes the configuration state', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(packetsDir, 'manifest.json'), 'utf8'))
+  for (const entry of manifest.exported) {
+    const file = path.join(packetsDir, `${entry.protocol}.json`)
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert.ok(data.states.configuration, `protocol ${entry.protocol} is missing configuration state`)
+    if (entry.protocol >= 764) {
+      assert.ok(data.states.configuration.toClient, `protocol ${entry.protocol} is missing configuration toClient`)
+      assert.ok(data.states.configuration.toServer, `protocol ${entry.protocol} is missing configuration toServer`)
+    }
+  }
+  const data = JSON.parse(fs.readFileSync(path.join(packetsDir, '765.json'), 'utf8'))
+  assert.equal(data.states.configuration.toClient[0], 'custom_payload')
+  assert.equal(data.states.configuration.toServer[0], 'settings')
 })

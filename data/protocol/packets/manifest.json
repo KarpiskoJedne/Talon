@@ -1,6 +1,22 @@
 {
   "exported": [
     {
+      "protocol": 779,
+      "version": "26.4.1"
+    },
+    {
+      "protocol": 778,
+      "version": "26.4"
+    },
+    {
+      "protocol": 777,
+      "version": "26.3"
+    },
+    {
+      "protocol": 776,
+      "version": "26.2"
+    },
+    {
       "protocol": 775,
       "version": "26.1.2"
     },
@@ -189,26 +205,5 @@
       "version": "1.9"
     }
   ],
-  "missing": [
-    {
-      "protocol": 779,
-      "version": "26.4.1",
-      "reason": "no protocol data for version 26.4.1"
-    },
-    {
-      "protocol": 778,
-      "version": "26.4",
-      "reason": "no protocol data for version 26.4"
-    },
-    {
-      "protocol": 777,
-      "version": "26.3",
-      "reason": "no protocol data for version 26.3"
-    },
-    {
-      "protocol": 776,
-      "version": "26.2",
-      "reason": "no protocol data for version 26.2"
-    }
-  ]
+  "missing": []
 }

@@ -33,8 +33,10 @@ Legend: `[x]` done, `[ ]` open.
   from the pinned `minecraft-data` via
   `node/talon-proto-lab/scripts/export-protocol-tables.js`; commit the
   result under `data/protocol/packets/<protocol>.json` with a
-  provenance header. Protocols 107–775 are exported; 776–779 are
-  recorded as missing (no offline data).
+  provenance header. Protocols 107–779 are exported; the 26.x
+  (776–779) tables are imported from raw protocol.json files found
+  in the minecraft-data git branches (pc_26_2, pc_26_3, pc_26_4,
+  pc_26_4_1). The configuration state is extracted as well.
 - [x] Load the tables at runtime
   (`crates/talon-protocol/src/protocol_tables.rs` via
   `include_str!`, keyed by protocol; era fallback for releases

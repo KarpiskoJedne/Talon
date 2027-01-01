@@ -14,8 +14,9 @@ and this project adheres to
   through 779, target 26.4.1) and for the copy/optimize pipelines and
   codegens covering mechanics, blocks, mobs, and every vanilla file.
 - Per-protocol packet ID tables exported from the pinned `minecraft-data`
-  (protocols 107–775; the 26.2–26.4.1 releases are recorded as missing in
-  `data/protocol/packets/manifest.json`).
+  (protocols 107–779; the 26.x tables are imported from raw protocol.json
+  files found in the minecraft-data git branches pc_26_2, pc_26_3,
+  pc_26_4, pc_26_4_1).
 - `talon-protocol::protocol_tables`: embedded loader for those tables with
   a `lookup_packet_name(protocol, state, direction, id)` API and tests.
 - Ruby module enable/disable configuration: registry sources accept a

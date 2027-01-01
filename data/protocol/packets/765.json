@@ -34,6 +34,28 @@
         "3": "login_acknowledged"
       }
     },
+    "configuration": {
+      "toClient": {
+        "0": "custom_payload",
+        "1": "disconnect",
+        "2": "finish_configuration",
+        "3": "keep_alive",
+        "4": "ping",
+        "5": "registry_data",
+        "6": "remove_resource_pack",
+        "7": "add_resource_pack",
+        "8": "feature_flags",
+        "9": "tags"
+      },
+      "toServer": {
+        "0": "settings",
+        "1": "custom_payload",
+        "2": "finish_configuration",
+        "3": "keep_alive",
+        "4": "pong",
+        "5": "resource_pack_receive"
+      }
+    },
     "play": {
       "toClient": {
         "0": "bundle_delimiter",

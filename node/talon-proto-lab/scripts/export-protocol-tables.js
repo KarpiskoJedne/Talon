@@ -2,9 +2,10 @@
 'use strict'
 
 // Exports per-protocol packet ID maps (id -> packet name) for the states
-// handshaking, status, login, play, and directions toClient/toServer,
-// using the pinned minecraft-data dependency. The script only reads
-// installed packages; it never touches the network.
+// handshaking, status, login, configuration, play, and directions
+// toClient/toServer, using the pinned minecraft-data dependency or raw
+// protocol.json files (--protocol-json). The script only reads local
+// inputs; it never touches the network.
 
 const fs = require('fs')
 const path = require('path')
@@ -13,7 +14,7 @@ const minecraftData = require('minecraft-data')
 const RELEASES_PATH = path.resolve(__dirname, '../../../data/protocol/historical_releases.json')
 const OUTPUT_DIR = path.resolve(__dirname, '../../../data/protocol/packets')
 
-const STATES = ['handshaking', 'status', 'login', 'play']
+const STATES = ['handshaking', 'status', 'login', 'configuration', 'play']
 const DIRECTIONS = ['toClient', 'toServer']
 
 // Extracts the id -> name map from the `packet` container of a state and
@@ -62,21 +63,61 @@ function loadReleaseProxies() {
   return byProtocol
 }
 
+function parseArgs(argv) {
+  const args = {}
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--version') {
+      args.version = argv[++i]
+    } else if (arg === '--protocol-json') {
+      args.protocolJson = (args.protocolJson || []).concat(argv[++i])
+    } else {
+      throw new Error('unknown argument ' + arg)
+    }
+  }
+  if (!args.version && !(args.protocolJson && args.protocolJson.length)) {
+    throw new Error('--version or --protocol-json is required')
+  }
+  return args
+}
+
+// Loads a raw protocol.json (as found in the minecraft-data git branches,
+// for example pc_26_2) and adapts it to the versionData shape used by
+// extractProtocolTables.
+function protocolDataFromJsonFile(filePath) {
+  const data = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+  const versionData = { protocol: {} }
+  for (const state of STATES) {
+    if (data[state]) versionData.protocol[state] = data[state]
+  }
+  return versionData
+}
+
 function main() {
+  const args = parseArgs(process.argv.slice(2))
   const byProtocol = loadReleaseProxies()
   fs.mkdirSync(OUTPUT_DIR, { recursive: true })
   const exported = []
   const missing = []
+  const extraVersionData = {}
+  for (const filePath of args.protocolJson || []) {
+    const version = path.basename(filePath, '.json')
+    extraVersionData[version] = { version, versionData: protocolDataFromJsonFile(filePath) }
+  }
   for (const [protocol, version] of byProtocol) {
     let versionData
-    try {
-      versionData = minecraftData(version)
-      if (!versionData || !versionData.protocol) {
-        throw new Error('no protocol data for version ' + version)
+    if (extraVersionData[version]) {
+      versionData = extraVersionData[version].versionData
+    } else {
+      try {
+        versionData = minecraftData(version)
+        if (!versionData || !versionData.protocol) {
+          throw new Error('no protocol data for version ' + version)
+        }
+      } catch (error) {
+        missing.push({ protocol, version, reason: String(error && error.message ? error.message : error) })
+        continue
       }
-    } catch (error) {
-      missing.push({ protocol, version, reason: String(error && error.message ? error.message : error) })
-      continue
     }
     let tables
     try {
@@ -99,7 +140,7 @@ function main() {
   }
 }
 
-module.exports = { extractPacketIdMap, extractProtocolTables, loadReleaseProxies }
+module.exports = { extractPacketIdMap, extractProtocolTables, loadReleaseProxies, parseArgs, protocolDataFromJsonFile }
 
 if (require.main === module) {
   main()

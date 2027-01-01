@@ -36,6 +36,42 @@
         "4": "cookie_response"
       }
     },
+    "configuration": {
+      "toClient": {
+        "0": "cookie_request",
+        "1": "custom_payload",
+        "2": "disconnect",
+        "3": "finish_configuration",
+        "4": "keep_alive",
+        "5": "ping",
+        "6": "reset_chat",
+        "7": "registry_data",
+        "8": "remove_resource_pack",
+        "9": "add_resource_pack",
+        "10": "store_cookie",
+        "11": "transfer",
+        "12": "feature_flags",
+        "13": "tags",
+        "14": "select_known_packs",
+        "15": "custom_report_details",
+        "16": "server_links",
+        "17": "clear_dialog",
+        "18": "show_dialog",
+        "19": "code_of_conduct"
+      },
+      "toServer": {
+        "0": "settings",
+        "1": "cookie_response",
+        "2": "custom_payload",
+        "3": "finish_configuration",
+        "4": "keep_alive",
+        "5": "pong",
+        "6": "resource_pack_receive",
+        "7": "select_known_packs",
+        "8": "custom_click_action",
+        "9": "accept_code_of_conduct"
+      }
+    },
     "play": {
       "toClient": {
         "0": "bundle_delimiter",

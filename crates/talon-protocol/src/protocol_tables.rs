@@ -1,8 +1,10 @@
 //! Embedded protocol packet ID tables.
 //!
 //! The JSON files under `data/protocol/packets/` were exported from
-//! the pinned `minecraft-data` package (see
-//! `node/talon-proto-lab/scripts/export-protocol-tables.js`).
+//! the pinned `minecraft-data` package or from raw protocol.json
+//! files (see
+//! `node/talon-proto-lab/scripts/export-protocol-tables.js`), for
+//! the handshaking, status, login, configuration, and play states.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -255,6 +257,26 @@ pub const PROTOCOL_TABLE_ENTRIES: &[ProtocolTableEntry] = &[
         version: "26.1.2",
         data: include_str!("../../../data/protocol/packets/775.json"),
     },
+    ProtocolTableEntry {
+        protocol: 776,
+        version: "26.2",
+        data: include_str!("../../../data/protocol/packets/776.json"),
+    },
+    ProtocolTableEntry {
+        protocol: 777,
+        version: "26.3",
+        data: include_str!("../../../data/protocol/packets/777.json"),
+    },
+    ProtocolTableEntry {
+        protocol: 778,
+        version: "26.4",
+        data: include_str!("../../../data/protocol/packets/778.json"),
+    },
+    ProtocolTableEntry {
+        protocol: 779,
+        version: "26.4.1",
+        data: include_str!("../../../data/protocol/packets/779.json"),
+    },
 ];
 
 #[derive(Debug, Deserialize)]
@@ -329,6 +351,29 @@ mod tests {
             lookup_packet_name(107, "login", "toClient", 2),
             Some("success".to_string())
         );
+    }
+
+    #[test]
+    fn looks_up_configuration_packet_names_for_765() {
+        assert_eq!(
+            lookup_packet_name(765, "configuration", "toClient", 0),
+            Some("custom_payload".to_string())
+        );
+        assert_eq!(
+            lookup_packet_name(765, "configuration", "toServer", 0),
+            Some("settings".to_string())
+        );
+    }
+
+    #[test]
+    fn every_known_protocol_has_a_status_packet_at_id_zero() {
+        for entry in PROTOCOL_TABLE_ENTRIES {
+            assert!(
+                lookup_packet_name(entry.protocol, "status", "toClient", 0).is_some(),
+                "protocol {} is missing its status packet id 0 table",
+                entry.protocol
+            );
+        }
     }
 
     #[test]
