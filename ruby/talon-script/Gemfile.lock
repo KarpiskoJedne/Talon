@@ -22,10 +22,10 @@ DEPENDENCIES
   talon-script!
 
 CHECKSUMS
-  drb (2.3.2)
-  json (2.19.9)
-  minitest (6.1.0)
-  prism (2.3.0-x86_64-linux-gnu)
+  drb (2.3.2) sha256=14c535ddc25c0a3eebace5b61d30697bd55762d6accf53fa95bca18109e318ef
+  json (2.19.9) sha256=9b9025b7cdddafa38d316eca0b2358488e42d417045c1b90d216a9fefe46b79a
+  minitest (6.1.0) sha256=ff373595aa8888631e8a5463986a76b3845346ae6d7fa46e139c1633d418076e
+  prism (2.3.0-x86_64-linux-gnu) sha256=c8773b11d91c60c8dd93d5933fe964cea754b0450dfa968456fa559bb8653839
   talon-script (0.1.0)
 
 BUNDLED WITH
