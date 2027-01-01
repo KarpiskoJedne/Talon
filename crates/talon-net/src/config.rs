@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::players::PlayHub;
 use talon_game::Game;
 use talon_protocol::framing::DEFAULT_MAX_PACKET_SIZE;
-use crate::players::PlayHub;
 
 /// Source of protocol-encoded `map_chunk` payloads for play chunk streaming.
 ///

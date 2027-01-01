@@ -204,7 +204,12 @@ impl Game {
         Ok(id)
     }
 
-    pub fn add_player(&mut self, uuid: [u8; 16], username: String, position: Vec3) -> Result<u64, GameError> {
+    pub fn add_player(
+        &mut self,
+        uuid: [u8; 16],
+        username: String,
+        position: Vec3,
+    ) -> Result<u64, GameError> {
         if self.players.values().any(|p| p.username == username) {
             return Err(GameError::PlayerAlreadyOnline(username));
         }
@@ -237,11 +242,25 @@ impl Game {
         self.players.values()
     }
 
-    pub fn update_player(&mut self, id: u64, position: Vec3, yaw: Option<f32>, pitch: Option<f32>, on_ground: bool) -> Result<(), GameError> {
-        let player = self.players.get_mut(&id).ok_or(GameError::UnknownPlayer(id))?;
+    pub fn update_player(
+        &mut self,
+        id: u64,
+        position: Vec3,
+        yaw: Option<f32>,
+        pitch: Option<f32>,
+        on_ground: bool,
+    ) -> Result<(), GameError> {
+        let player = self
+            .players
+            .get_mut(&id)
+            .ok_or(GameError::UnknownPlayer(id))?;
         player.position = position;
-        if let Some(yaw) = yaw { player.yaw = yaw; }
-        if let Some(pitch) = pitch { player.pitch = pitch; }
+        if let Some(yaw) = yaw {
+            player.yaw = yaw;
+        }
+        if let Some(pitch) = pitch {
+            player.pitch = pitch;
+        }
         player.on_ground = on_ground;
         Ok(())
     }

@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use talon_game::Player;
+use std::sync::Mutex;
+use talon_game::player::Player;
 use tokio::sync::mpsc;
 
 #[derive(Debug, Clone)]
-pub struct PlayPacket { pub id: i32, pub payload: Vec<u8> }
+pub struct PlayPacket {
+    pub id: i32,
+    pub payload: Vec<u8>,
+}
 
 type Outbound = mpsc::UnboundedSender<PlayPacket>;
 
@@ -24,15 +27,25 @@ struct SessionEntry {
     sender: Outbound,
 }
 
+impl Default for PlayHub {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PlayHub {
     pub fn new() -> Self {
-        Self { state: Mutex::new(HubState::default()) }
+        Self {
+            state: Mutex::new(HubState::default()),
+        }
     }
 
     pub fn register(&self, player: Player, sender: Outbound) -> Vec<Player> {
         let mut state = self.state.lock().unwrap();
         let existing: Vec<Player> = state.sessions.values().map(|e| e.player.clone()).collect();
-        state.sessions.insert(player.id, SessionEntry { player, sender });
+        state
+            .sessions
+            .insert(player.id, SessionEntry { player, sender });
         existing
     }
 

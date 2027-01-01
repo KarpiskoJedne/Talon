@@ -1,13 +1,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use talon_core::protocol::{ProtocolVersion, MIN_SUPPORTED_PROTOCOL};
-use talon_game::{Game, Player};
 use talon_protocol::codec::PacketReader;
-use crate::players::{PlayHub, PlayPacket};
-use tokio::sync::mpsc;
-enum PlayInput { Broadcast(PlayPacket), Read(NetResult<Packet>) }
 use talon_protocol::configuration::{self, ClientSettings};
 use talon_protocol::framing::{FrameCodec, Packet, DEFAULT_MAX_PACKET_SIZE};
 use talon_protocol::handshake::{Handshake, NextState, HANDSHAKE_PACKET_ID};
@@ -27,6 +23,7 @@ use talon_protocol::status::{
 use talon_protocol::{ProtocolError, ProtocolResult};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tracing::{debug, info, warn};
 
@@ -333,9 +330,17 @@ where
 
     async fn run_play(&mut self, username: &str, join: &JoinData) -> NetResult<()> {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let (entity_id, player_snapshot) = if let Some(game) = &join.game {
+        let (entity_id, _player_snapshot) = if let Some(game) = &join.game {
             let mut game = game.lock().unwrap();
-            let entity_id = game.add_player([0; 16], username.to_owned(), talon_game::entity::Vec3::new(join.spawn_x, join.spawn_y, join.spawn_z)).map_err(|e| NetError::Protocol(talon_protocol::ProtocolError::InvalidChunk(e.to_string())))?;
+            let entity_id = game
+                .add_player(
+                    [0; 16],
+                    username.to_owned(),
+                    talon_game::entity::Vec3::new(join.spawn_x, join.spawn_y, join.spawn_z),
+                )
+                .map_err(|e| {
+                    NetError::Protocol(talon_protocol::ProtocolError::InvalidChunk(e.to_string()))
+                })?;
             let player = game.player(entity_id).unwrap().clone();
             (entity_id, join.players.register(player, tx))
         } else {
@@ -496,20 +501,16 @@ where
                         self.write_packet("play", packet.id, &packet.payload).await?;
                     }
                 }
-                result = timeout(wait, self.read_packet_inner("play")) => result,
-            };
-
-            match event {
-                PlayInput::Broadcast(packet) => self.write_packet("play", packet.id, &packet.payload).await?,
-                PlayInput::Read(result) => match result {
+                result = timeout(wait, self.read_packet_inner("play")) => {
+                    match result {
                     Err(_) => {
                         if last_received.elapsed() >= self.config.read_timeout {
                             return Err(NetError::Timeout);
                         }
                     }
-                    Ok(Ok(packet)) => {
-                        last_received = Instant::now();
-                        match packet.id {
+                        Ok(Ok(packet)) => {
+                            last_received = Instant::now();
+                            match packet.id {
                                 play::PLAYER_POSITION_PACKET_ID => {
                                     let movement = PlayerMove::decode_payload(&packet.payload, false)?;
                                     debug!(
@@ -628,8 +629,6 @@ where
                                 }
                             }
                         }
-                    }
-                }
                 Ok(Err(NetError::Io(error)))
                     if matches!(
                         error.kind(),
@@ -645,7 +644,9 @@ where
                     break;
                 }
                 Ok(Err(error)) => return Err(error),
-            }
+                    }
+                }
+            };
         }
         Ok(())
     }
