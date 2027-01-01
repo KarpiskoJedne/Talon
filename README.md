@@ -16,6 +16,8 @@ protocol test harness.
 > other protocol versions, dynamic chunk streaming or block updates, full
 > gameplay simulation, and multi-machine coordination are not implemented yet.
 
+> See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## Workspace layout
 
 | Path | Purpose |

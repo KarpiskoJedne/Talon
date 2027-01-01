@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to Talon are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Fixed
+
+- Reconstructed the play-session read loop in `crates/talon-net/src/session.rs`
+  (broken `tokio::select!`/`match` restructure: stray `PlayInput` enum,
+  dangling `match event {`, orphan `Ok(Err(...))` arms) and removed the
+  resulting unclosed-delimiter compile errors.
+- Removed unused imports flagged by Clippy with `-D warnings`:
+  `std::sync::Mutex` and `talon_game::{Game, Player}` / `crate::players` in
+  `crates/talon-net/src/session.rs`, and `talon_core::module::ModuleId` in
+  `crates/talon-game/src/player.rs`.
+- Pinned the Ruby version in CI to `4.0.7` (matching `.ruby-version`) and
+  bumped `actions/setup-node` to `v7`.
+
+### Changed
+
+- Ran `cargo fmt --all` across the workspace (also normalizes long lines in
+  `crates/talon-game/src/game.rs`).
+
+## [0.1.0] - 2026-12-31
+
+### Added
+
+- Workspace crates: `talon-core` (protocol-number boundaries, module manager),
+  `talon-data` (v1/v2/v3 `.talon` parsers, v3 registry codecs, fixture packs),
+  `talon-protocol` (varints, framing, handshake/status/login, 1.20.4
+  configuration/play codecs, chunk encoding, version eras), `talon-net`
+  (Tokio TCP sessions: status, offline login, 1.20.4 configuration/play join
+  with keep-alives and initial chunk batch), `talon-world` (paletted chunk
+  columns, checksummed atomic storage), `talon-game` (headless game core with
+  module wiring, world blocks, placeholder flat world generation), `talon-control`
+  (Unix-socket NDJSON control protocol v1), and the `talon` server binary.
+- Versioned `.talon` v2/v3 data-pack loading with specs under `spec/data-format/`.
+- Ruby tooling: `talon-pipeline` (sync, build, check, compile) and `talon-script`
+  (control client, CLI, config parser).
+- Node.js protocol harness: `talon-proto-lab` (driver, tap, version resolver,
+  registry fixture export, offline tests).
+- `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+
+### Notes
+
+- Runtime play is bounded: protocol 1.20.4 (765) configuration/play join with
+  an initial chunk batch for a placeholder flat overworld; other protocol
+  versions are rejected in login with an explicit message.

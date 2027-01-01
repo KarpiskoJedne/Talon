@@ -1,5 +1,7 @@
 # AGENTS.md
 
+The project uses Keep a Changelog; release notes live in [CHANGELOG.md](CHANGELOG.md).
+
 Repository-specific instructions for coding agents working on Talon.
 
 ## Project overview
