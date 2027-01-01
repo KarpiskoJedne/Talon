@@ -44,9 +44,11 @@ Legend: `[x]` done, `[ ]` open.
   `lookup_packet_name(protocol, state, direction, id)`.
 - [ ] Report unknown packet IDs as explicit `driver_gap` (proto-lab
   convention), never silent ignore.
-- [ ] Era adapter hooks for login success (uuid string vs binary,
-  property count), configuration state (≥764), data components (≥766),
-  known-packs/cookie negotiation (≥766), and per-era play packet IDs.
+- [ ] Era adapter hooks, partially done: login success (uuid string
+  vs binary, property count) and the configuration state (≥764:
+  feature flags, tags, finish, registry data, disconnect) are decoded
+  per protocol era. Data components (≥766), known-packs/cookie
+  negotiation (≥766), and per-era play packet IDs remain open.
 - [ ] `JoinData` becomes per-connection (one registry codec and spawn
   per protocol version) instead of single-protocol.
 

@@ -5,7 +5,9 @@ use talon_data::Registry;
 
 use crate::codec::{PacketReader, PacketWriter};
 use crate::error::{ProtocolError, ProtocolResult};
-use crate::nbt::{encode_plain_text, encode_registry_codec};
+use crate::nbt::{
+    decode_plain_text, decode_registry_codec, encode_plain_text, encode_registry_codec,
+};
 
 // Clientbound (server -> client).
 pub const CUSTOM_PAYLOAD_PACKET_ID: i32 = 0x00;
@@ -87,6 +89,12 @@ pub fn encode_registry_data(registries: &[Registry]) -> ProtocolResult<Vec<u8>> 
     encode_registry_codec(registries)
 }
 
+/// Decodes the `registry_data` payload (an anonymous NBT registry codec)
+/// back into registries.
+pub fn decode_registry_data(payload: &[u8]) -> ProtocolResult<Vec<Registry>> {
+    decode_registry_codec(payload)
+}
+
 /// Encodes the empty `finish_configuration` packet payload.
 pub fn encode_finish_configuration() -> Vec<u8> {
     Vec::new()
@@ -120,6 +128,12 @@ pub fn encode_keep_alive(keep_alive_id: i64) -> Vec<u8> {
 /// NBT chat component in this state.
 pub fn encode_disconnect(reason: &str) -> ProtocolResult<Vec<u8>> {
     encode_plain_text(reason)
+}
+
+/// Decodes a configuration `disconnect` payload (an anonymous NBT chat
+/// component such as `{"text": "..."}`).
+pub fn decode_disconnect(payload: &[u8]) -> ProtocolResult<String> {
+    decode_plain_text(payload)
 }
 
 pub fn decode_keep_alive(payload: &[u8]) -> ProtocolResult<i64> {
@@ -173,6 +187,23 @@ pub fn decode_finish_configuration(payload: &[u8]) -> ProtocolResult<()> {
 mod tests {
     use super::*;
     use crate::error::ProtocolError;
+
+    #[test]
+    fn registry_data_and_disconnect_roundtrip() {
+        let registries = vec![talon_data::Registry {
+            name: "minecraft:test".to_owned(),
+            entries: vec![talon_data::RegistryEntry {
+                name: "minecraft:entry".to_owned(),
+                nbt: crate::nbt::encode_plain_text("bar").expect("nbt"),
+            }],
+        }];
+        let payload = encode_registry_data(&registries).expect("encode");
+        let decoded = decode_registry_data(&payload).expect("decode");
+        assert_eq!(decoded, registries);
+        let reason = "Talon";
+        let payload = encode_disconnect(reason).expect("encode");
+        assert_eq!(decode_disconnect(&payload).expect("decode"), reason);
+    }
 
     #[test]
     fn feature_flags_and_empty_tags_match_1_20_4_wire_bytes() {

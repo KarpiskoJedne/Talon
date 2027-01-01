@@ -27,6 +27,11 @@ and this project adheres to
 - `talon-protocol::configuration`: decode counterparts for the
   configuration-state payloads: `decode_feature_flags`,
   `decode_empty_tags`, and `decode_finish_configuration`.
+- `talon-protocol::nbt`: an anonymous NBT decoder (`decode_registry_codec`,
+  `decode_plain_text`) for the subset used by configuration payloads
+  (strings, byte/short/int/long/float/double, compounds, lists), plus
+  `decode_registry_data` and `decode_disconnect` in
+  `talon-protocol::configuration`.
 - `talon-protocol::protocol_tables::lookup_packet_name_for_version`:
   resolves packet names for a `ProtocolVersion` (state, direction,
   id) using the embedded per-protocol tables.
