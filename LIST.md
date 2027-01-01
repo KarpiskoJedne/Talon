@@ -42,8 +42,10 @@ Legend: `[x]` done, `[ ]` open.
   `include_str!`, keyed by protocol; era fallback for releases
   without a table). Exposed as
   `lookup_packet_name(protocol, state, direction, id)`.
-- [ ] Report unknown packet IDs as explicit `driver_gap` (proto-lab
-  convention), never silent ignore.
+- [x] Report unknown packet IDs as explicit `driver_gap` (proto-lab
+  convention), never silent ignore: the protocol sniffer marks
+  packet events whose id is not in the protocol table with
+  `classification: 'driver_gap'` and a reason.
 - [ ] Era adapter hooks, partially done: login success (uuid string
   vs binary, property count) and the configuration state (≥764:
   feature flags, tags, finish, registry data, disconnect) are decoded

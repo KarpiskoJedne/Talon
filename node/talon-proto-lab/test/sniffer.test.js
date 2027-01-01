@@ -113,3 +113,15 @@ test('sniffer keeps working for unknown protocol versions without guessing names
   assert.equal(events[1].id, 0)
   assert.equal(events[1].state, 'status')
 })
+
+test('sniffer reports unknown packet ids as driver_gap', () => {
+  const events = []
+  const sniffer = new ProtocolSniffer({ onEvent: (event) => events.push(event) })
+  sniffer.push('c2s', frame(0x00, handshakePayload(765, 'localhost', 25565, 1)))
+  // Status s2c packet id 0x7F is not in the protocol table.
+  sniffer.push('s2c', frame(0x7F, Buffer.alloc(0)))
+  assert.equal(events.length, 2)
+  assert.equal(events[1].name, null)
+  assert.equal(events[1].classification, 'driver_gap')
+  assert.match(events[1].reason, /unknown packet id 127/)
+})

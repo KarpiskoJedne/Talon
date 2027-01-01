@@ -270,6 +270,17 @@ class ProtocolSniffer {
       protocolNumber: this.protocolNumber,
       protocolVersion: this.protocolVersion
     }
+    if (name === null && this.protocolVersion) {
+      // Packet ids that no protocol table knows are explicit driver
+      // gaps (proto-lab convention), never silent.
+      const expectedUnnamed =
+        (state === 'login' && direction === 'c2s' && id === 0x00) ||
+        (state === 'login' && direction === 's2c' && (id === 0x02 || id === 0x03))
+      if (!expectedUnnamed) {
+        event.classification = 'driver_gap'
+        event.reason = `unknown packet id ${id} (0x${id.toString(16)}) in protocol ${this.protocolVersion} state ${state}`
+      }
+    }
     if (summary) event.summary = summary
     this.packetCount += 1
 

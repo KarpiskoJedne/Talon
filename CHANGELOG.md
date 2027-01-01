@@ -32,6 +32,9 @@ and this project adheres to
   (strings, byte/short/int/long/float/double, compounds, lists), plus
   `decode_registry_data` and `decode_disconnect` in
   `talon-protocol::configuration`.
+- proto-lab sniffer: packet events whose id is not in the protocol
+  packet table now carry `classification: 'driver_gap'` and a
+  reason instead of being silently unnamed.
 - `talon-protocol::protocol_tables::lookup_packet_name_for_version`:
   resolves packet names for a `ProtocolVersion` (state, direction,
   id) using the embedded per-protocol tables.
