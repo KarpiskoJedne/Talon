@@ -109,6 +109,7 @@ module TalonPipeline
       options = {
         cache: DEFAULT_CACHE_DIR,
         lock: DEFAULT_LOCK_PATH,
+        offline: false,
         download_artifacts: false,
         snapshots: false,
         workers: 4
@@ -124,6 +125,9 @@ module TalonPipeline
         end
         opts.on('--download-artifacts', 'Also download client/server jars (large)') do
           options[:download_artifacts] = true
+        end
+        opts.on('--offline', 'Build the lock from the curated historical releases without any network access') do
+          options[:offline] = true
         end
         opts.on('--snapshots', 'Unsupported: snapshots are not available') do
           options[:snapshots] = true
@@ -161,7 +165,7 @@ module TalonPipeline
         workers: options[:workers],
         clock: @clock
       )
-      result = sync.sync(download_artifacts: options[:download_artifacts])
+      result = sync.sync(offline: options[:offline], download_artifacts: options[:download_artifacts])
       lock = result.lock
       @stdout.puts "[sync] wrote #{result.lock_path}"
       @stdout.puts "[sync] latest release: #{lock['latest_release']} (protocol #{lock['latest_protocol']})"

@@ -35,6 +35,9 @@ and this project adheres to
 - proto-lab sniffer: packet events whose id is not in the protocol
   packet table now carry `classification: 'driver_gap'` and a
   reason instead of being silently unnamed.
+- `talon-pipeline sync --offline` (and `VersionSync#sync(offline: true)`):
+  builds the lock from the curated historical releases without any
+  network access; metadata and artifact downloads are skipped.
 - `talon-protocol::protocol_tables::lookup_packet_name_for_version`:
   resolves packet names for a `ProtocolVersion` (state, direction,
   id) using the embedded per-protocol tables.

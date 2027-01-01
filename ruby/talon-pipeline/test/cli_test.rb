@@ -89,6 +89,21 @@ class CliTest < Minitest::Test
     end
   end
 
+  def test_sync_offline_option_builds_lock_from_historical_releases
+    temp_dir do |dir|
+      cli, stdout, stderr = build_cli
+      lock_path = File.join(dir, 'versions.lock.json')
+      status = cli.run(['sync', '--offline', '--lock', lock_path])
+      assert_equal 0, status, stderr.string
+      assert_includes stdout.string, 'latest release: 26.4.1 (protocol 779)'
+      assert File.file?(lock_path)
+      lock = JSON.parse(File.binread(lock_path))
+      assert_equal '26.4.1', lock['latest_release']
+      assert_equal 67, lock['releases'].length
+      assert_equal 51, lock['unique_protocols'].length
+    end
+  end
+
   def test_sync_command_rejects_snapshots_before_network
     temp_dir do |dir|
       fetcher = FakeFetcher.new

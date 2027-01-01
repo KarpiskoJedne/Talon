@@ -60,9 +60,17 @@ module TalonPipeline
       )
     end
 
-    def sync(download_artifacts: false)
+    def sync(offline: false, download_artifacts: false)
       started_at = current_time.iso8601
-      manifest, raw_manifest = @downloader.fetch_manifest(@manifest_url)
+      if offline
+        manifest, = offline_manifest_source
+        manifest_url = display_path(@historical_path)
+        manifest_sha256 = TalonPipeline.sha256_file(@historical_path)
+      else
+        manifest, raw_manifest = @downloader.fetch_manifest(@manifest_url)
+        manifest_url = @manifest_url
+        manifest_sha256 = TalonPipeline.sha256_bytes(raw_manifest)
+      end
       entries = select_release_entries(manifest)
       latest_release = manifest.dig('latest', 'release')
       if latest_release.nil? || latest_release.to_s.empty?
@@ -84,25 +92,31 @@ module TalonPipeline
       lock = build_lock(
         sorted,
         latest_release: latest_entry[:version],
-        manifest_url: @manifest_url,
-        manifest_sha256: TalonPipeline.sha256_bytes(raw_manifest),
+        manifest_url: manifest_url,
+        manifest_sha256: manifest_sha256,
         generated_at: started_at
       )
 
-      download_entries = sorted.map do |entry|
-        {
-          'version' => entry[:version],
-          'url' => entry[:metadata_url],
-          'sha1' => entry[:metadata_sha1]
-        }
-      end
+      if offline
+        download_entries = []
+        metadata_results = []
+        artifact_results = []
+      else
+        download_entries = sorted.map do |entry|
+          {
+            'version' => entry[:version],
+            'url' => entry[:metadata_url],
+            'sha1' => entry[:metadata_sha1]
+          }
+        end
 
-      metadata_results = @downloader.download_metadata(download_entries, workers: @workers)
-      artifact_results = if download_artifacts
-                           @downloader.download_artifacts(download_entries, workers: @workers)
-                         else
-                           []
-                         end
+        metadata_results = @downloader.download_metadata(download_entries, workers: @workers)
+        artifact_results = if download_artifacts
+                             @downloader.download_artifacts(download_entries, workers: @workers)
+                           else
+                             []
+                           end
+      end
 
       previous_lock = Lock.load_if_exists(@lock_path)
       previous_versions = previous_lock ? lock_versions(previous_lock) : []
@@ -177,6 +191,36 @@ module TalonPipeline
     end
 
     private
+
+    # Builds a manifest-shaped source from the curated historical
+    # releases, so offline lock generation needs no network access.
+    def offline_manifest_source
+      data = @protocol_resolver.historical_data
+      releases = data['releases']
+      raise ProtocolError, "historical protocol map #{@historical_path} has no releases array" unless releases.is_a?(Array)
+
+      versions = releases.filter_map do |entry|
+        next unless entry.is_a?(Hash)
+
+        version = entry['version'].to_s
+        url = entry['url'].to_s
+        sha1 = entry['sha1'].to_s
+        next if version.empty? || url.empty? || sha1.empty?
+
+        {
+          'id' => version,
+          'type' => 'release',
+          'url' => url,
+          'sha1' => sha1,
+          'releaseTime' => entry['release_time'] || entry['releaseTime'] || ''
+        }
+      end
+      raise ProtocolError, "historical protocol map #{@historical_path} has no usable releases" if versions.empty?
+
+      latest = versions.max_by { |entry| [entry['releaseTime'], entry['id']] }['id']
+      raw = JSON.generate({ 'versions' => versions, 'latest' => { 'release' => latest } })
+      [JSON.parse(raw), raw]
+    end
 
     def current_time
       @clock.call.utc

@@ -25,6 +25,27 @@ class VersionSyncTest < Minitest::Test
     assert_equal ['c' * 40, 'e' * 40], selected.map { |entry| entry[:metadata_sha1] }
   end
 
+  def test_sync_offline_builds_lock_from_curated_historical_data_without_network
+    temp_dir do |dir|
+      # No downloader is configured: an offline sync must not touch the
+      # network at all.
+      sync = TalonPipeline::VersionSync.new(
+        downloader: nil,
+        lock_path: File.join(dir, 'lock.json'),
+        clock: -> { Time.utc(2026, 1, 1) }
+      )
+      result = sync.sync(offline: true)
+      assert_equal '26.4.1', result.lock['latest_release']
+      assert_equal 779, result.lock['latest_protocol']
+      assert_equal 67, result.lock['releases'].length
+      assert_equal [], result.metadata_results
+      assert_equal [], result.artifact_results
+      manifest_source = result.lock.dig('sources', 'manifest')
+      assert_match(/historical_releases\.json\z/, manifest_source['url'])
+      assert_equal TalonPipeline.sha256_file(TalonPipeline::DEFAULT_HISTORICAL_PATH), manifest_source['sha256']
+    end
+  end
+
   def test_sync_fetches_fresh_manifest_every_time_and_detects_latest_change
     temp_dir do |dir|
       manifest_url = MANIFEST_URL

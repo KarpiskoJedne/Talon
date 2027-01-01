@@ -26,7 +26,7 @@ bundle exec talon-pipeline --help
 
 ### Commands
 
-- `sync [--cache DIR] [--lock PATH] [--download-artifacts]` — fetches the Mojang
+- `sync [--cache DIR] [--lock PATH] [--download-artifacts] [--offline]` — fetches the Mojang
   `version_manifest_v2.json` fresh on every run, selects stable `release`
   versions `>= 1.9`, resolves protocols from
   `data/protocol/historical_releases.json` (falling back only to the pinned,
@@ -35,6 +35,8 @@ bundle exec talon-pipeline --help
   deterministic lock file (`data/versions.lock.json` by default).
   `--download-artifacts` additionally downloads the `client` and `server` jars
   listed in version metadata (not mappings, assets, or other cosmetic files).
+  `--offline` builds the lock from the curated historical releases without
+  any network access (metadata and artifact downloads are skipped).
 - `build [--lock PATH] [--registry-data PATH] [--output DIR] [--protocol N]` —
   builds one `v<protocol>.talon` pack per unique protocol in the lock, plus
   `report.json` containing sizes, SHA-256 checksums, coverage, and registry

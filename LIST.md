@@ -59,7 +59,11 @@ Legend: `[x]` done, `[ ]` open.
 ### 3.1 Sync (existing)
 
 - [x] Live Mojang manifest/version JSON fetch (`sync`).
-- [ ] Offline fixture mode for every version (no network in tests).
+- [x] Offline fixture mode for every version (no network in tests).
+  `talon-pipeline sync --offline` (and `VersionSync#sync(offline: true)`)
+  build the lock from the curated historical releases
+  (`data/protocol/historical_releases.json`) without any network access;
+  metadata and artifact downloads are skipped.
 
 ### 3.2 Copy every vanilla file (per version)
 
