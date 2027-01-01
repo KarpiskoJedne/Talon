@@ -16,6 +16,7 @@ pub mod handshake;
 pub mod login;
 pub mod nbt;
 pub mod play;
+pub mod protocol_tables;
 pub mod status;
 pub mod varint;
 pub mod version;
