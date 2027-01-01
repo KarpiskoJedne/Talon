@@ -26,7 +26,7 @@ impl ProtocolEra {
             Self::Legacy
         } else if value <= 578 {
             Self::Flattened
-        } else if value <= 757 {
+        } else if value <= 758 {
             Self::Nether
         } else if value <= 763 {
             Self::ChatSigning
@@ -99,6 +99,10 @@ mod tests {
         );
         assert_eq!(
             ProtocolEra::for_protocol(protocol(758)),
+            ProtocolEra::Nether
+        );
+        assert_eq!(
+            ProtocolEra::for_protocol(protocol(759)),
             ProtocolEra::ChatSigning
         );
         assert_eq!(

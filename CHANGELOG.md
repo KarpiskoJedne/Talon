@@ -10,6 +10,10 @@ and this project adheres to
 
 ### Fixed
 
+- Corrected the `ProtocolEra` boundary: protocol 758 (1.18.2) is `Nether`,
+  not `ChatSigning`; version-era tests updated accordingly.
+- Startup errors for packs that are too old or not supported by the play
+  pipeline now include the pack version name from the data pack.
 - Reconstructed the play-session read loop in `crates/talon-net/src/session.rs`
   (broken `tokio::select!`/`match` restructure: stray `PlayInput` enum,
   dangling `match event {`, orphan `Ok(Err(...))` arms) and removed the

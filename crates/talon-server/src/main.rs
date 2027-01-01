@@ -39,19 +39,30 @@ fn init_tracing() {
     let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
 }
 
+/// Human-readable pack version name used in startup error messages.
+fn pack_version_name(store: &TalonAssetStore) -> String {
+    if store.release_version.is_empty() {
+        format!("Talon {}", env!("CARGO_PKG_VERSION"))
+    } else {
+        store.release_version.clone()
+    }
+}
+
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let store = load_asset_store()?;
     let protocol = store.protocol_version();
     if !protocol.is_supported() {
         return Err(format!(
-            "loaded pack protocol {} is older than the minimum supported protocol (1.9 / 107)",
+            "loaded pack {} (protocol {}) is older than the minimum supported protocol (1.9 / 107)",
+            pack_version_name(&store),
             protocol.get()
         )
         .into());
     }
     if protocol.get() != PLAY_PROTOCOL {
         return Err(format!(
-            "loaded pack protocol {} is not supported by the play pipeline yet (requires 1.20.4 / protocol {PLAY_PROTOCOL})",
+            "loaded pack {} (protocol {}) is not supported by the play pipeline yet (requires 1.20.4 / protocol {PLAY_PROTOCOL})",
+            pack_version_name(&store),
             protocol.get()
         )
         .into());
