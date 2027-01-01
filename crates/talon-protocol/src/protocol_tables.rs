@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
+use talon_core::protocol::ProtocolVersion;
 
 type PacketIdMap = HashMap<i32, String>;
 type DirectionMap = HashMap<String, PacketIdMap>;
@@ -312,6 +313,17 @@ impl ProtocolTable {
     }
 }
 
+/// Looks up the packet name for a protocol version, state, direction,
+/// and id.
+pub fn lookup_packet_name_for_version(
+    protocol: ProtocolVersion,
+    state: &str,
+    direction: &str,
+    id: i32,
+) -> Option<String> {
+    lookup_packet_name(protocol.get(), state, direction, id)
+}
+
 /// Looks up the packet name for a protocol, state, direction, and id.
 ///
 /// Returns `None` when the protocol has no table (for example the 26.x
@@ -362,6 +374,19 @@ mod tests {
         assert_eq!(
             lookup_packet_name(765, "configuration", "toServer", 0),
             Some("settings".to_string())
+        );
+    }
+
+    #[test]
+    fn looks_up_packet_names_for_a_protocol_version() {
+        let protocol = ProtocolVersion::new(765).expect("valid");
+        assert_eq!(
+            lookup_packet_name_for_version(protocol, "configuration", "toClient", 0),
+            Some("custom_payload".to_string())
+        );
+        assert_eq!(
+            lookup_packet_name_for_version(protocol, "status", "toClient", 1),
+            Some("ping".to_string())
         );
     }
 

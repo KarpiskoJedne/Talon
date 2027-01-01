@@ -27,6 +27,9 @@ and this project adheres to
 - `talon-protocol::configuration`: decode counterparts for the
   configuration-state payloads: `decode_feature_flags`,
   `decode_empty_tags`, and `decode_finish_configuration`.
+- `talon-protocol::protocol_tables::lookup_packet_name_for_version`:
+  resolves packet names for a `ProtocolVersion` (state, direction,
+  id) using the embedded per-protocol tables.
 - Ruby module enable/disable configuration: registry sources accept a
   `module_overrides` object (id → true/false), and `DescriptorBuilder`
   applies it to generated module descriptors (unknown ids and
