@@ -87,8 +87,9 @@ into the pack. Required file categories (every file = every module):
   world-local IDs; packs supply `name → protocol_id`).
 - [ ] Registry codec assembly per version (6 registries for 765;
   per-version registry data for older/newer versions).
-- [ ] Mechanics selection: only default-enabled mechanics are
-  included; explicit opt-out per version.
+- [x] Mechanics selection: only default-enabled mechanics are
+  included; explicit opt-out per version (a module disabled via
+  `module_overrides` is excluded from the pack's modules).
 - [ ] Mobs: copy every mob definition; keep only the ones the version's
   protocol supports.
 

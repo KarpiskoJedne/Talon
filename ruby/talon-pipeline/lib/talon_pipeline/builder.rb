@@ -32,10 +32,17 @@ module TalonPipeline
           'blocks' => registry_source.blocks,
           'entities' => registry_source.entities,
           'mechanics' => registry_source.mechanics,
-          'modules' => descriptors
+          'modules' => enabled_descriptors(descriptors)
         }
         pack['registries'] = registry_source.registries unless registry_source.registries.empty?
         pack
+      end
+
+      # Only default-enabled modules are included in a pack; a module
+      # explicitly disabled via module_overrides (or a registry with
+      # default_enabled: false) is opt-out and is excluded.
+      def enabled_descriptors(descriptors)
+        Array(descriptors).select { |mod| mod['default_enabled'] != false }
       end
     end
 

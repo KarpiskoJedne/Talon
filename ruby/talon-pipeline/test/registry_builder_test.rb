@@ -33,6 +33,21 @@ class RegistryBuilderTest < Minitest::Test
     assert_equal 145, registry.counts['registry_entries']
   end
 
+  def test_pack_hash_excludes_modules_disabled_by_module_overrides
+    data = JSON.parse(File.read(TalonPipeline::DEFAULT_FIXTURE_PATH))
+    data['module_overrides'] = { 'mechanic:gravity' => false }
+    registry = TalonPipeline::RegistrySource.from_hash(data)
+    pack = TalonPipeline::Builder.pack_hash(
+      registry_source: registry,
+      protocol: 107,
+      release_version: '1.9',
+      data_version: registry.data_version
+    )
+    ids = pack['modules'].map { |mod| mod['id'] }
+    refute_includes ids, 'mechanic:gravity'
+    assert_includes ids, 'mechanic:wood_decay'
+  end
+
   def test_registry_source_rejects_invalid_registries
     error = assert_raises(TalonPipeline::RegistryError) do
       TalonPipeline::RegistrySource.from_hash({ 'registries' => 'nope' })

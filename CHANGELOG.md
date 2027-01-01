@@ -41,6 +41,9 @@ and this project adheres to
   file manifest (default `data/vanilla/26.1.2/vanilla_files.json`)
   and prints version/protocol/file/module counts; `--manifest PATH`
   and repeatable `--module-overrides KEY=VALUE` options are supported.
+- Pack building now excludes modules whose `default_enabled` is
+  false (opt-out via `module_overrides`); only default-enabled
+  modules are included in a pack's `modules` list.
 
 ### Fixed
 
