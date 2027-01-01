@@ -22,6 +22,44 @@ class VanillaFilesTest < Minitest::Test
     assert_equal ids.length, vanilla.files.length
   end
 
+  def test_module_overrides_disable_a_file
+    vanilla = TalonPipeline::VanillaFiles.load(
+      MANIFEST_PATH,
+      module_overrides: { 'vanilla:minecraft/advancement/adventure/root.json' => false }
+    )
+    assert_equal 8282, vanilla.files.length
+    refute_includes vanilla.module_ids, 'vanilla:minecraft/advancement/adventure/root.json'
+  end
+
+  def test_module_overrides_enable_a_file
+    vanilla = TalonPipeline::VanillaFiles.load(
+      MANIFEST_PATH,
+      module_overrides: { 'vanilla:minecraft/advancement/adventure/root.json' => true }
+    )
+    assert_equal 8283, vanilla.files.length
+    assert_includes vanilla.module_ids, 'vanilla:minecraft/advancement/adventure/root.json'
+  end
+
+  def test_unknown_module_override_raises
+    error = assert_raises(TalonPipeline::ManifestError) do
+      TalonPipeline::VanillaFiles.load(
+        MANIFEST_PATH,
+        module_overrides: { 'vanilla:does/not/exist.json' => false }
+      )
+    end
+    assert_match(/unknown module vanilla:does\/not\/exist\.json/, error.message)
+  end
+
+  def test_invalid_override_value_raises
+    error = assert_raises(TalonPipeline::ManifestError) do
+      TalonPipeline::VanillaFiles.load(
+        MANIFEST_PATH,
+        module_overrides: { 'vanilla:.mcassetsroot' => 'yes' }
+      )
+    end
+    assert_match(/must be true or false/, error.message)
+  end
+
   def test_missing_manifest_raises
     error = assert_raises(TalonPipeline::ManifestError) do
       TalonPipeline::VanillaFiles.load('/nonexistent/vanilla_files.json')

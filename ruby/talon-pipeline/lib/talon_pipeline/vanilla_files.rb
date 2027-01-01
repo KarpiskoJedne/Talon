@@ -12,11 +12,11 @@ module TalonPipeline
   class VanillaFiles
     attr_reader :version, :protocol, :files, :manifest_path
 
-    def self.load(manifest_path)
-      new(manifest_path)
+    def self.load(manifest_path, module_overrides: {})
+      new(manifest_path, module_overrides: module_overrides)
     end
 
-    def initialize(manifest_path)
+    def initialize(manifest_path, module_overrides: {})
       @manifest_path = File.expand_path(manifest_path)
       unless File.file?(@manifest_path)
         raise ManifestError, "vanilla files manifest not found: #{@manifest_path}"
@@ -33,9 +33,10 @@ module TalonPipeline
       end
       @files = raw_files.map { |file| parse_file(file) }
       validate_files!
+      apply_module_overrides!(module_overrides)
     end
 
-    # Module ids for every vanilla file (one module per file).
+    # Module ids for every enabled vanilla file (one module per file).
     def module_ids
       files.map { |file| "vanilla:#{file['path']}" }
     end
@@ -85,6 +86,28 @@ module TalonPipeline
         unless digest == file['sha256']
           raise ManifestError, "sha256 mismatch for #{file['path']}"
         end
+      end
+    end
+
+    def apply_module_overrides!(module_overrides)
+      unless module_overrides.is_a?(Hash)
+        raise ManifestError, 'module_overrides must be a Hash'
+      end
+      overrides = {}
+      module_overrides.each do |id, enabled|
+        unless [true, false].include?(enabled)
+          raise ManifestError, "module #{id} override must be true or false"
+        end
+        overrides[id] = enabled
+      end
+      known_ids = files.map { |file| "vanilla:#{file['path']}" }
+      unknown_ids = overrides.keys - known_ids
+      unless unknown_ids.empty?
+        raise ManifestError, "module override references unknown module #{unknown_ids.first}"
+      end
+      @files = files.select do |file|
+        id = "vanilla:#{file['path']}"
+        !overrides.key?(id) || overrides[id]
       end
     end
   end

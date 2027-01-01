@@ -33,8 +33,9 @@ and this project adheres to
 - Ruby `VanillaFiles` loader (`ruby/talon-pipeline`): loads a
   `vanilla_files.json` manifest, validates every recorded file's size
   and sha256 against disk, and exposes each file as a module id
-  (`vanilla:<path>`). The checked-in 26.1.2 manifest (8,283 files)
-  is validated by tests.
+  (`vanilla:<path>`). Module enable/disable overrides apply to
+  vanilla file modules (id → true/false). The checked-in 26.1.2
+  manifest (8,283 files) is validated by tests.
 
 ### Fixed
 
