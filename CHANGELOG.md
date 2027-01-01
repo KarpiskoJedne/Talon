@@ -24,6 +24,9 @@ and this project adheres to
   and as raw uuid bytes from 735, plus the property count varint from
   protocol 759; invalid UUID strings raise the new
   `ProtocolError::InvalidUuidString`.
+- `talon-protocol::configuration`: decode counterparts for the
+  configuration-state payloads: `decode_feature_flags`,
+  `decode_empty_tags`, and `decode_finish_configuration`.
 - Ruby module enable/disable configuration: registry sources accept a
   `module_overrides` object (id → true/false), and `DescriptorBuilder`
   applies it to generated module descriptors (unknown ids and

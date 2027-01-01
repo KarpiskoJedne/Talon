@@ -4,7 +4,7 @@
 use talon_data::Registry;
 
 use crate::codec::{PacketReader, PacketWriter};
-use crate::error::ProtocolResult;
+use crate::error::{ProtocolError, ProtocolResult};
 use crate::nbt::{encode_plain_text, encode_registry_codec};
 
 // Clientbound (server -> client).
@@ -136,6 +136,39 @@ pub fn decode_pong(payload: &[u8]) -> ProtocolResult<i32> {
     Ok(id)
 }
 
+/// Decodes the `feature_flags` clientbound payload.
+pub fn decode_feature_flags(payload: &[u8]) -> ProtocolResult<Vec<String>> {
+    let mut reader = PacketReader::new(payload);
+    let count = reader.read_varint()?;
+    let mut features = Vec::new();
+    for _ in 0..count {
+        features.push(reader.read_string(256)?);
+    }
+    reader.finish()?;
+    Ok(features)
+}
+
+/// Decodes the empty configuration `tags` packet (no tag registries).
+pub fn decode_empty_tags(payload: &[u8]) -> ProtocolResult<()> {
+    let mut reader = PacketReader::new(payload);
+    let count = reader.read_varint()?;
+    if count != 0 {
+        return Err(ProtocolError::InvalidConfiguration(
+            "tags must be empty".to_string(),
+        ));
+    }
+    reader.finish()?;
+    Ok(())
+}
+
+/// Decodes the `finish_configuration` packet payload (empty).
+pub fn decode_finish_configuration(payload: &[u8]) -> ProtocolResult<()> {
+    if !payload.is_empty() {
+        return Err(ProtocolError::TrailingBytes(payload.len()));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +223,29 @@ mod tests {
         let pong = 0x1122_3344i32.to_be_bytes();
         assert_eq!(decode_pong(&pong).expect("pong"), 0x1122_3344);
         assert!(decode_pong(&pong[..3]).is_err());
+    }
+
+    #[test]
+    fn feature_flags_and_empty_tags_roundtrip_through_decode() {
+        let encoded = encode_feature_flags(&[VANILLA_FEATURE_FLAG]);
+        assert_eq!(
+            decode_feature_flags(&encoded).expect("decode feature flags"),
+            vec![VANILLA_FEATURE_FLAG.to_string()]
+        );
+        assert!(matches!(
+            decode_feature_flags(&[encoded.as_slice(), &[0]].concat()),
+            Err(ProtocolError::TrailingBytes(1))
+        ));
+        assert!(decode_empty_tags(&encode_empty_tags()).is_ok());
+    }
+
+    #[test]
+    fn finish_configuration_decode_requires_empty_payload() {
+        assert!(decode_finish_configuration(&encode_finish_configuration()).is_ok());
+        assert!(matches!(
+            decode_finish_configuration(&[0]),
+            Err(ProtocolError::TrailingBytes(1))
+        ));
     }
 
     #[test]
