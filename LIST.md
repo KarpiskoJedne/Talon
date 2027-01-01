@@ -59,9 +59,9 @@ Legend: `[x]` done, `[ ]` open.
 
 Partial progress: the 26.1.x line is exported as modules (output under
 `data/vanilla/26.1.2/`), and the Ruby pipeline can load and validate
-that copy (`TalonPipeline::VanillaFiles`). Note that 26.1.4 does not
-exist in the Mojang version manifest; the latest 26.1.x release is
-26.1.2 (protocol 775).
+that copy (`TalonPipeline::VanillaFiles` and the `talon-pipeline
+vanilla` command). Note that 26.1.4 does not exist in the Mojang
+version manifest; the latest 26.1.x release is 26.1.2 (protocol 775).
 
 For each version in the range, enumerate **every file** under the
 version's vanilla data directory (data/<namespace>/<path>) and copy it

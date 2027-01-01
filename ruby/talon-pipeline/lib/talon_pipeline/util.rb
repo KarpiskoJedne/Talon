@@ -13,6 +13,7 @@ module TalonPipeline
   DEFAULT_HISTORICAL_PATH = File.join(REPO_ROOT, 'data', 'protocol', 'historical_releases.json')
   DEFAULT_LOCK_PATH = File.join(REPO_ROOT, 'data', 'versions.lock.json')
   DEFAULT_PACKS_DIR = File.join(REPO_ROOT, 'data', 'packs')
+  DEFAULT_VANILLA_MANIFEST_PATH = File.join(REPO_ROOT, 'data', 'vanilla', '26.1.2', 'vanilla_files.json')
   DEFAULT_FIXTURE_PATH = File.join(GEM_ROOT, 'fixtures', 'minimal_registry.json')
   MINECRAFT_1_20_4_FIXTURE_PATH = File.join(GEM_ROOT, 'fixtures', 'minecraft_1_20_4_registry.json')
   MAX_REGISTRY_NBT_BYTES = 16 << 20

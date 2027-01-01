@@ -36,6 +36,10 @@ and this project adheres to
   (`vanilla:<path>`). Module enable/disable overrides apply to
   vanilla file modules (id → true/false). The checked-in 26.1.2
   manifest (8,283 files) is validated by tests.
+- `talon-pipeline vanilla` command: validates the checked-in vanilla
+  file manifest (default `data/vanilla/26.1.2/vanilla_files.json`)
+  and prints version/protocol/file/module counts; `--manifest PATH`
+  and repeatable `--module-overrides KEY=VALUE` options are supported.
 
 ### Fixed
 

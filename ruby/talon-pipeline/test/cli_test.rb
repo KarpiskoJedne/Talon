@@ -281,4 +281,31 @@ class CliTest < Minitest::Test
       assert_equal 769, pack['protocol']
     end
   end
+
+  def test_vanilla_command_validates_checked_in_manifest
+    cli, stdout, stderr = build_cli
+    status = cli.run(['vanilla'])
+    assert_equal 0, status, stderr.string
+    payload = JSON.parse(stdout.string)
+    assert_equal '26.1.2', payload['version']
+    assert_equal 775, payload['protocol']
+    assert_equal 8283, payload['files']
+    assert_equal 8283, payload['modules']
+  end
+
+  def test_vanilla_command_applies_module_overrides
+    cli, stdout, stderr = build_cli
+    status = cli.run(['vanilla', '--module-overrides', 'vanilla:.mcassetsroot=false'])
+    assert_equal 0, status, stderr.string
+    payload = JSON.parse(stdout.string)
+    assert_equal 8282, payload['files']
+    assert_equal 8282, payload['modules']
+  end
+
+  def test_vanilla_command_unknown_override_fails
+    cli, _stdout, stderr = build_cli
+    status = cli.run(['vanilla', '--module-overrides', 'vanilla:does/not/exist.json=false'])
+    assert_equal 1, status
+    assert_match(/unknown module vanilla:does\/not\/exist\.json/, stderr.string)
+  end
 end

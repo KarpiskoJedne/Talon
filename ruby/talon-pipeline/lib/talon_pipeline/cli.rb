@@ -35,6 +35,7 @@ module TalonPipeline
       when 'build' then run_build(args)
       when 'check' then run_check(args)
       when 'compile' then run_compile(args)
+      when 'vanilla' then run_vanilla(args)
       else
         raise UsageError, "unknown command #{command.inspect}\n\n#{help_text}"
       end
@@ -60,12 +61,48 @@ module TalonPipeline
           build    Build v2 .talon packs per unique protocol from offline registry data
           check    Offline validation of lock, packs, deterministic hashes, and coverage
           compile  Legacy-like single compile of the latest release
+          vanilla  Validate the checked-in vanilla file manifest
           version  Print version
           help     Show this help
 
         Only stable release channel versions >= 1.9 are supported; snapshots are rejected.
         Run `talon-pipeline <command> --help` for command-specific options.
       HELP
+    end
+
+    def run_vanilla(args)
+      options = { manifest: DEFAULT_VANILLA_MANIFEST_PATH }
+      overrides = {}
+      help = false
+      parser = OptionParser.new do |opts|
+        opts.banner = 'Usage: talon-pipeline vanilla [options]'
+        opts.on('--manifest PATH', 'Vanilla files manifest path') do |value|
+          options[:manifest] = File.expand_path(value)
+        end
+        opts.on('--module-overrides KEY=VALUE',
+                'Disable/enable a vanilla file module (KEY=true or KEY=false)') do |value|
+          key, separator, enabled = value.partition('=')
+          unless separator == '=' && ['true', 'false'].include?(enabled)
+            raise OptionParser::InvalidArgument, 'expected KEY=true or KEY=false'
+          end
+          overrides[key] = (enabled == 'true')
+        end
+        opts.on('-h', '--help', 'Show vanilla help') { help = true }
+      end
+      parser.parse!(args)
+      if help
+        @stdout.puts parser
+        return 0
+      end
+      raise UsageError, "unexpected arguments: #{args.join(' ')}" unless args.empty?
+      vanilla = TalonPipeline::VanillaFiles.load(options[:manifest], module_overrides: overrides)
+      @stdout.puts JSON.generate({
+        version: vanilla.version,
+        protocol: vanilla.protocol,
+        files: vanilla.files.length,
+        modules: vanilla.module_ids.length
+      })
+      0
     end
 
     def run_sync(args)
