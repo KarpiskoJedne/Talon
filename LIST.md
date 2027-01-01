@@ -1,0 +1,122 @@
+# LIST.md
+
+Scope of this list: support **every protocol version from 1.9 (107) up to
+26.4.1 (779)** — the full release list in
+`data/protocol/historical_releases.json` — with **26.4.1 (779) as the
+target version**. In addition, pipelines and code generators are required
+that **copy and optimize** mechanics, blocks, mobs, and **all vanilla
+files** (every file = every module). Definitions must be connected in
+Ruby (`ruby/talon-pipeline` is the source of truth for pack building).
+
+Legend: `[x]` done, `[ ]` open.
+
+---
+
+## 1. Version scope
+
+- [x] Enumerate all releases (protocol → version) from
+  `data/protocol/historical_releases.json` (min `1.9` / 107,
+  max `26.4.1` / 779).
+- [x] Correct era boundaries in `crates/talon-protocol/src/version.rs`
+  (Legacy ≤340, Flattened 341–578, Nether 579–758, ChatSigning 759–763,
+  Configuration 764–765, Components ≥766) and lock them with a
+  boundary-matrix test.
+- [ ] Support the join flow (handshake → status → login → configuration
+  (when ≥764) → play join) for every version in the range, not only
+  765.
+
+## 2. Protocol layer (Rust: `crates/talon-protocol`)
+
+- [ ] Per-version packet ID tables (clientbound + serverbound) for
+  handshake, status, login, configuration, and play, for every protocol
+  number in the range. Export from the pinned `minecraft-data` via a new
+  `node/talon-proto-lab/scripts/export-protocol-tables.js` (pattern:
+  `scripts/export-1-20-4-registry.js`); commit the result under
+  `data/protocol/packets/<protocol>.json` with a provenance header.
+- [ ] Load the tables at runtime (`crates/talon-protocol/src/tables.rs`
+  via `include_str!`, keyed by protocol; era fallback for releases
+  without a table).
+- [ ] Report unknown packet IDs as explicit `driver_gap` (proto-lab
+  convention), never silent ignore.
+- [ ] Era adapter hooks for login success (uuid string vs binary,
+  property count), configuration state (≥764), data components (≥766),
+  known-packs/cookie negotiation (≥766), and per-era play packet IDs.
+- [ ] `JoinData` becomes per-connection (one registry codec and spawn
+  per protocol version) instead of single-protocol.
+
+## 3. Data pipeline (Ruby: `ruby/talon-pipeline`) and codegen
+
+### 3.1 Sync (existing)
+
+- [x] Live Mojang manifest/version JSON fetch (`sync`).
+- [ ] Offline fixture mode for every version (no network in tests).
+
+### 3.2 Copy every vanilla file (per version)
+
+For each version in the range, enumerate **every file** under the
+version's vanilla data directory (data/<namespace>/<path>) and copy it
+into the pack. Required file categories (every file = every module):
+
+- Blocks: `blocks/**` (block states), `blockCollisionShapes`,
+  `biomes`, `sounds`, `structures`, `worldgen/**`, `carvers/**`,
+  `dimension/**`, `trim/**`, `tags/**` (block/item/entity tags),
+  `enchantments/**`, `recipe_serializers/**`, `datafixerupper` config,
+  `loot_tables/**`, `loot_modifiers/**`, `recipes/**`, `advancements/**`,
+  `functions/**`, `item_model_definitions` (1.21.5+),
+- Items: `items.json` and item model definitions.
+- Mobs/entities: `entities.json`, entity type definitions, spawn eggs,
+  `attributes`, `effects`, `instrument`/`note` data, `particles`.
+- Mechanics/modules: the existing `mechanics` (gravity, zombie_ai,
+  wood_decay) and `modules` (mechanic:gravity, etc.) definitions.
+
+### 3.3 Optimize (copy + optimize)
+
+- [ ] Block palette optimization per version (BlockTable keeps
+  world-local IDs; packs supply `name → protocol_id`).
+- [ ] Registry codec assembly per version (6 registries for 765;
+  per-version registry data for older/newer versions).
+- [ ] Mechanics selection: only default-enabled mechanics are
+  included; explicit opt-out per version.
+- [ ] Mobs: copy every mob definition; keep only the ones the version's
+  protocol supports.
+
+### 3.4 Ruby definitions (source of truth)
+
+- [ ] Move block/mob/mechanic definitions into Ruby
+  (`ruby/talon-pipeline`) so the pipeline can regenerate packs offline.
+
+### 3.5 Codegen outputs
+
+- [ ] Per-version `.talon` pack files (v4 with
+  `registries_by_protocol`, or per-version v3 packs) under
+  `crates/talon-data/assets/`.
+- [ ] Specs: `spec/data-format/talon-v4.md` (or per-version v3 spec).
+- [ ] Ruby pipeline encoder/decoder + tests for the new pack format.
+- [ ] `crates/talon-data` parsers + tests.
+- [ ] Regenerated fixture packs for every supported version.
+
+## 4. Game/world integration
+
+- [ ] `BlockTable` mapping per version (world-local ID ↔ protocol ID).
+- [ ] Mob/entity wiring per version (entity IDs, spawn, health,
+  movement).
+- [ ] Mechanics (gravity, zombie_ai, wood_decay) per version.
+- [ ] Chunk encoding per era (old column pre-1.13, sections 1.13+,
+  height changes).
+
+## 5. Runtime join tests
+
+- [ ] `crates/talon-net/tests/protocol_flow.rs` matrix for every
+  representative version: 107 (1.9), 210 (1.10), 315 (1.11), 340 (1.12.2),
+  393/404 (1.13), 477 (1.14), 578 (1.15.2), 735 (1.16), 754 (1.16.5),
+  758 (1.18.2), 763 (1.20.1), 765 (1.20.4), 766 (1.20.5), 767–779
+  (1.21.x, 26.x).
+- [ ] proto-lab `--wait-chunks` per version (spawn chunk batch).
+- [ ] Unsupported per-version features report `driver_gap`, never
+  silent ignore.
+
+## 6. Out of scope (unchanged)
+
+Multi-node sharding, redstone parity, dimensions, crafting depth,
+Anvil import, online-mode auth (P3.3 optional), full gameplay parity
+for every version (Tier A join-only for legacy eras is the ceiling).

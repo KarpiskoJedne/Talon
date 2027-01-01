@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `LIST.md`: work-item list for the multi-version scope (protocol 107
+  through 779, target 26.4.1) and for the copy/optimize pipelines and
+  codegens covering mechanics, blocks, mobs, and every vanilla file.
+
 ### Fixed
 
 - Corrected the `ProtocolEra` boundary: protocol 758 (1.18.2) is `Nether`,
