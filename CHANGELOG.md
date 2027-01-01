@@ -11,7 +11,9 @@ and this project adheres to
 ### Fixed
 
 - Corrected the `ProtocolEra` boundary: protocol 758 (1.18.2) is `Nether`,
-  not `ChatSigning`; version-era tests updated accordingly.
+  not `ChatSigning`; version-era tests updated, including a curated
+  boundary-matrix test over the protocol numbers from
+  `data/protocol/historical_releases.json`.
 - Startup errors for packs that are too old or not supported by the play
   pipeline now include the pack version name from the data pack.
 - Reconstructed the play-session read loop in `crates/talon-net/src/session.rs`

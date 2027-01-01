@@ -106,7 +106,15 @@ mod tests {
             ProtocolEra::ChatSigning
         );
         assert_eq!(
+            ProtocolEra::for_protocol(protocol(763)),
+            ProtocolEra::ChatSigning
+        );
+        assert_eq!(
             ProtocolEra::for_protocol(protocol(764)),
+            ProtocolEra::Configuration
+        );
+        assert_eq!(
+            ProtocolEra::for_protocol(protocol(765)),
             ProtocolEra::Configuration
         );
         assert_eq!(
@@ -117,6 +125,34 @@ mod tests {
             ProtocolEra::for_protocol(protocol(779)),
             ProtocolEra::Components
         );
+    }
+
+    #[test]
+    fn classifies_curated_release_boundaries() {
+        // Protocol numbers taken from data/protocol/historical_releases.json.
+        let cases: &[(u32, ProtocolEra)] = &[
+            (107, ProtocolEra::Legacy),
+            (210, ProtocolEra::Legacy),
+            (315, ProtocolEra::Legacy),
+            (340, ProtocolEra::Legacy),
+            (341, ProtocolEra::Flattened),
+            (578, ProtocolEra::Flattened),
+            (579, ProtocolEra::Nether),
+            (758, ProtocolEra::Nether),
+            (759, ProtocolEra::ChatSigning),
+            (763, ProtocolEra::ChatSigning),
+            (764, ProtocolEra::Configuration),
+            (765, ProtocolEra::Configuration),
+            (766, ProtocolEra::Components),
+            (779, ProtocolEra::Components),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(
+                ProtocolEra::for_protocol(protocol(*value)),
+                *expected,
+                "unexpected era for protocol {value}"
+            );
+        }
     }
 
     #[test]
